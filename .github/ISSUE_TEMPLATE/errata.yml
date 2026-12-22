@@ -1,0 +1,42 @@
+name: 课程勘误
+description: 报告课程中的事实、表述、引用或排版问题。
+title: "[勘误] "
+body:
+  - type: markdown
+    attributes:
+      value: 请勿提交账号凭据、个人联系信息或未获授权的项目材料。
+  - type: input
+    id: location
+    attributes:
+      label: 章节或文件位置
+      placeholder: 例如：文件名、章节标题、段落或 PDF 页码
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题
+      description: 说明哪里有误、为什么需要修改；可附必要的简短原文。
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 修改建议
+      description: 如已有建议，可以直接给出改法。
+    validations:
+      required: false
+  - type: textarea
+    id: sources
+    attributes:
+      label: 参考来源
+      description: 可补充支持勘误的公开链接，优先原始资料。
+    validations:
+      required: false
+  - type: input
+    id: checked_at
+    attributes:
+      label: 核对日期
+      placeholder: YYYY-MM-DD；可留空
+    validations:
+      required: false

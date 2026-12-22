@@ -1,0 +1,277 @@
+const $=q=>document.querySelector(q)
+const $$=q=>[...document.querySelectorAll(q)]
+const paths={
+ search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+ book:'<path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/>',
+ file:'<path d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h6"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+ moon:'<path d="M20 15A9 9 0 019 4a9 9 0 1011 11Z"/>',
+ grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+ list:'<path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/>',
+ download:'<path d="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5"/>'
+}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+paths[k]+'</svg>'
+for(const el of $$('[data-icon]'))el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon))
+const save=(k,v)=>{try{localStorage.setItem('pm:'+k,v)}catch{}}
+const get=k=>{try{return localStorage.getItem('pm:'+k)}catch{}}
+const safe=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const read=b=>'#read/'+encodeURIComponent(b.key)
+let light=get('theme')!=='dark', data, books, tab='course', filter='全部', mode=get('view')||'grid', active, request
+function draw(){
+ if($('#home').hidden)return
+ if(mode==='grid')for(const canvas of $$('.cover canvas'))paint(canvas,+canvas.dataset.kind,light)
+}
+function theme(){
+ document.documentElement.classList.toggle('light',light)
+ $('#theme').innerHTML=icon(light?'moon':'sun')
+ draw()
+}
+theme()
+$('#theme').onclick=()=>{light=!light;save('theme',light?'light':'dark');theme()}
+let resize
+window.addEventListener('resize',()=>{clearTimeout(resize);resize=setTimeout(draw,100)})
+const desc=[
+ '从对话框到 Agent，看懂四类产品形态与背后的用户需求。',
+ '拆开大模型、Prompt、RAG 和多模态，理解产品背后的技术选择。',
+ '从意图识别到多智能体协作，看一个任务如何被执行。',
+ '给不确定的模型输出设计交互、预期和失败后的退路。',
+ '从一条错误记录出发，搭建评估指标、测试集和反馈闭环。',
+ '长期使用中，什么值得记住？用户怎样修改和忘记？',
+ '对比编程、语音和搜索产品，练习拆解真实业务场景。',
+ '讲清项目里最重要的一次判断、取舍和验证。',
+ '按产品体验、实践、趋势、方法和商业判断分类练习。'
+]
+const tones=['#9883ff','#39c9ff','#ff8e63','#5cead8','#e878ff','#80aaff','#ff7e95','#bc8eff','#75efc0']
+const mainNodes=['root','root','tech','agent','design','eval','memory','use','interview','interview']
+const themes=atlasNodes.filter(([id,,,,group])=>id===group&&id!=='root')
+const nodeById=new Map(atlasNodes.map(n=>[n[0],n]))
+function indexBank(){
+ const sourceNode=new Map(atlasNodes.map(([id,,,,,key])=>[key,id]))
+ const specific={'2.2':'llm','2.3':'prompt','2.4':'rag','2.5':'multi','3.4':'harness','4.6':'growth','7.3':'coding','7.7':'ads'}
+ for(const [index,q] of data.cases.entries()){
+   const b=books.find(b=>b.key===q.book)
+   const chapter=+b.key.slice(0,2)
+   const code=b.sections[+q.section?.slice(1)]?.[1].split(' ')[0]
+   q.index=index
+   q.node=sourceNode.get(b.key)||specific[code]||mainNodes[chapter]
+   if(chapter===2&&/多模态|视频质量|图像/.test(q.title))q.node='multi'
+   const group=nodeById.get(q.node)[4]
+   q.theme=group==='root'||q.node==='interview'?'design':group
+   if(chapter===8)q.theme='use'
+   if(chapter===9){
+     q.theme=code==='9.5'?'biz':code==='9.2'?'use':'design'
+     if(/评估|指标|测试|评分|验证|回归/.test(q.title))q.theme='eval'
+     else if(/Agent|Skill|工作流/.test(q.title))q.theme='agent'
+     else if(/广告|市场规模|定价|出海|竞争优势/.test(q.title))q.theme='biz'
+     else if(/模型|算法/.test(q.title))q.theme='tech'
+   }
+   q.source=q.anchor?(b.group==='主课'?b.title.split(' ')[0]+' · '+(code||'随堂练习'):b.title):'专题查阅与练习'
+ }
+}
+function forNode(id){
+ const exact=data.cases.filter(q=>q.node===id)
+ const group=nodeById.get(id)[4]
+ if(id==='root')return data.cases
+ if(id!==group&&exact.length)return exact
+ return data.cases.filter(q=>q.theme===group)
+}
+function renderPractice(){
+ const id=location.hash.split('/')[2]
+ const nodeScope=location.hash.startsWith('#practice/node/')&&nodeById.get(id)
+ const selectedTheme=nodeScope?(id==='root'?'全部':id):filter
+ const shown=nodeScope?forNode(id):data.cases.filter(q=>filter==='全部'||q.theme===filter)
+ $('.bar h1').textContent=nodeScope?nodeScope[1]+' · 自测':'自测练习'
+ $('#filters').innerHTML='<button aria-pressed="'+(selectedTheme==='全部')+'" data-theme="全部">全部</button>'+
+  themes.map(([key,title])=>'<button aria-pressed="'+(selectedTheme===key)+'" data-theme="'+key+'">'+title+'</button>').join('')+
+  '<span class="total">'+shown.length+' 题</span>'
+ $('#items').innerHTML=shown.map(q=>'<details class="case" id="q'+q.index+'"><summary><small>'+safe(selectedTheme==='全部'?nodeById.get(q.theme)[1]:nodeById.get(q.node)[1])+'</small><h2>'+safe(q.title)+'</h2></summary></details>').join('')
+ for(const el of $$('#items .case')){
+   el.addEventListener('toggle',()=>{
+     if(!el.open||el.children.length>1)return
+     const q=data.cases[+el.id.slice(1)]
+     const addr='#read/'+encodeURIComponent(q.book)+'/'
+     el.insertAdjacentHTML('beforeend','<div class="solution">'+q.problem+
+       (q.problem?'<details><summary>参考解法</summary>'+q.answer+'</details>':q.answer||'<p>开放练习 · 先试着用自己的话回答，再对照章节复习。</p>')+
+       (q.anchor?'<a class="origin-link" href="'+addr+q.anchor+'">查看原题 · '+safe(q.source)+'</a>':'')+
+       (!q.answer&&q.section?'<a class="origin-link" href="'+addr+q.section.slice(1)+'">回看本节</a>':'')+'</div>')
+   })
+ }
+}
+function renderTopics(){
+ const list=$('#topic-index')
+ list.innerHTML=themes.map(([key,title])=>{
+   const rows=atlasNodes.filter(([,,,,group,book])=>group===key&&data.topics.some(b=>b.key===book))
+   return '<section><h3>'+title+'</h3>'+rows.map(([id,,,,,book])=>{
+     const b=data.topics.find(t=>t.key===book)
+     return '<a href="'+read(b)+'" style="--dot:'+atlasGroups[key]+'">'+studyIcon(id)+safe(b.title)+'</a>'
+   }).join('')+'</section>'
+ }).join('')
+}
+
+function update(){
+ const practice=tab==='practice',course=tab==='course'
+ $('.bar h1').textContent=$('nav [aria-current]').textContent
+ $('#start').hidden=!course
+ $('.mode').hidden=practice
+ for(const el of $$('.mode button'))el.setAttribute('aria-pressed',el.dataset.icon===mode)
+ $('#filters').innerHTML=''
+ $('#items').className=practice?'practice':mode
+ if(practice){renderPractice()}else{
+   const items=data.chapters.slice(1)
+   $('#items').innerHTML=items.map((b,i)=>{
+
+    const cover=manuscript?'<div class="cover drawing" style="--dot:'+atlasGroups[nodeById.get(mainNodes[i+1])[4]]+'">'+studyIcon(i===8?'prompt':mainNodes[i+1])+'<b>第'+('一二三四五六七八九'[i])+'章</b></div>':'<div class="cover" style="--tone:'+tones[i]+'"><b>CH. 0'+(i+1)+'</b><canvas aria-hidden="true" data-kind="'+(i+1)+'"></canvas></div>'
+    return '<a class="card" href="'+read(b)+'">'+cover+'<div class="blurb">' +'<h2>'+safe(b.title.replace(/^第.章 /,'').split('：')[0])+'</h2><p>'+safe(b.intro||desc[i])+'</p></div></a>'
+   }).join('')+'<a class="preface" href="'+read(data.chapters[0])+'">课前导读 · 写在前面</a>'
+ }
+ const last=books.find(b=>b.key===get('last'))
+ if(last){
+  $('#start').href=read(last)
+  $('#start span').textContent='继续阅读'
+  $('#start').title=last.title
+ }
+ draw()
+}
+$('#filters').onclick=e=>{
+ const key=e.target.dataset.theme
+ if(!key)return
+ location.hash=key==='全部'?'practice':'practice/theme/'+key
+}
+for(const link of $$('nav a,.brand,footer a'))link.addEventListener('click',()=>{
+ if(link.hash===location.hash)route()
+})
+for(const el of $$('.mode button'))el.onclick=()=>{mode=el.dataset.icon;save('view',mode);update()}
+function failed(el){
+ el.innerHTML='<p>内容加载失败，请检查网络后重试。 <button class="retry">重新加载</button></p>'
+ el.querySelector('button').onclick=()=>location.reload()
+}
+const progress=$('#progress')
+function track(){
+ if(!active)return
+ const p=Math.max(0,Math.min(1,scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)))
+ progress.style.width=p*100+'%'
+ const blocks=$('article').children
+ let lo=0,hi=blocks.length
+ while(hi-lo>1){
+  const mid=(lo+hi)>>1
+  if(blocks[mid].getBoundingClientRect().top<=100)lo=mid
+  else hi=mid
+ }
+ save('bookmark:'+active.key,JSON.stringify({i:lo,offset:100-blocks[lo].getBoundingClientRect().top}))
+}
+window.addEventListener('scroll',track,{passive:true})
+async function route(){
+ const hash=location.hash.slice(1).split('/')
+ const reader=$('#reader')
+ if(topicsModal.open&&hash[0]!=='topics')topicsModal.close()
+ active=null;progress.style.width=0
+ request?.abort()
+ request=new AbortController()
+ let key
+ try{key=decodeURIComponent(hash[1])}catch{key=''}
+ const b=hash[0]==='read'&&books.find(x=>x.key===key)
+ $('#home').hidden=!!b;reader.hidden=!b
+ document.title=(b?b.title+' · ':'')+'AI 产品大师课'
+ if(!b){
+   const next=['course','practice'].includes(hash[0])?hash[0]:'home'
+   const onMap=next==='home'
+   $('#library').hidden=onMap
+   $('#map').hidden=!onMap
+   $('footer').hidden=onMap
+   for(const el of $$('nav a')){
+     if(el.hash==='#'+next)el.setAttribute('aria-current','page')
+     else el.removeAttribute('aria-current')
+   }
+   window.scrollTo(0,0)
+   if(onMap){
+     showMap(hash[1])
+     if(hash[0]==='topics'&&!topicsModal.open)topicsModal.showModal()
+     return
+   }
+   filter=hash[1]==='theme'&&themes.some(t=>t[0]===hash[2])?hash[2]:'全部'
+   tab=next;update()
+   if(hash[0]==='practice'&&/^\d+$/.test(hash[1])){
+    const el=document.getElementById('q'+hash[1])
+    if(el){el.open=true;el.scrollIntoView();return}
+   }
+   return
+ }
+ window.scrollTo(0,0)
+ const isMain=b.group==='主课'
+ const fromMap=atlasNodes.find(n=>n[5]===b.key)?.[0]||mainNodes[+b.key.slice(0,2)]
+ const back='home/'+(nodeById.has(hash[3])?hash[3]:fromMap)
+ $('footer').hidden=false
+ for(const el of $$('nav a'))el.removeAttribute('aria-current')
+ const next=isMain?data.chapters[data.chapters.indexOf(b)+1]:null
+ reader.innerHTML='<div class="reader-head"><a href="#'+back+'">'+icon('grid')+'知识图谱'+'</a><a href="'+b.pdf+'" target="_blank">'+icon('file')+'PDF</a></div><div class="reading"><aside><details open><summary>本篇目录</summary><div></div></details></aside><article>正在加载…</article></div>'
+ try{
+  const res=await fetch('text/'+encodeURIComponent(b.key)+'.html',{signal:request.signal})
+  if(!res.ok)throw Error()
+  const body=await res.text()
+  $('article').innerHTML='<h1>'+safe(b.title)+'</h1>'+body+(next?'<a class="next" href="'+read(next)+'">下一章 · '+safe(next.title)+'</a>':'')
+  const toc=$('aside details')
+  toc.open=innerWidth>850
+  $('aside div').innerHTML=b.sections.map(([level,t],i)=>'<button class="'+level+'" data-s="'+i+'">'+safe(t)+'</button>').join('')
+  const jump=i=>{if(innerWidth<=850)toc.open=false;document.getElementById(String(i).startsWith('exercise')?i:'s'+i)?.scrollIntoView()}
+  toc.onclick=e=>{if(e.target.dataset.s)jump(e.target.dataset.s)}
+  let saved
+  try{saved=JSON.parse(get('bookmark:'+b.key)||'null')}catch{saved=null}
+  const block=saved&&$('article').children[saved.i]
+  if(hash[2])jump(hash[2])
+  else if(block)window.scrollBy(0,block.getBoundingClientRect().top-100+saved.offset)
+  active=b;save('last',b.key);track()
+ }catch(e){if(e.name!=='AbortError')failed($('article'))}
+}
+const dialog=$('dialog'),input=$('input'),topicsModal=$('#topics-modal')
+$('#all-topics').onclick=()=>{if(data)location.hash='topics'}
+topicsModal.onclose=()=>{if(location.hash==='#topics')location.hash='#home'}
+topicsModal.onclick=e=>{if(e.target===topicsModal)topicsModal.close()}
+let downloads=false
+function search(){
+ const term=input.value.trim().toLowerCase()
+ const hits=[]
+ if(downloads){
+  $('#results').innerHTML=[data.chapters[0],...data.topics].filter(b=>b.pdf.toLowerCase().includes(term)||b.title.toLowerCase().includes(term)).map(b=>'<a href="'+b.pdf+'" download><small>PDF</small>'+safe(b.pdf.slice(0,-4))+'</a>').join('')||'<p>没有匹配的 PDF。</p>'
+  dialog.scrollTop=0
+  return
+ }
+ if(term)for(const [id,name] of atlasNodes){
+  if(name.toLowerCase().includes(term))hits.push(['知识图谱',name,'#home/'+id])
+ }
+ for(const b of books){
+  if(b.title.toLowerCase().includes(term))hits.push([b.group,b.title,read(b)])
+ }
+ for(const [i,q] of data.cases.entries())if(q.title.toLowerCase().includes(term))hits.push(['练习',q.title,'#practice/'+i])
+ if(term)for(const b of books)b.sections.forEach(([,s],i)=>{
+  if(s.toLowerCase().includes(term))hits.push([b.title,s,read(b)+'/'+i])
+ })
+ $('#results').innerHTML=hits.map(([g,t,u])=>'<a href="'+u+'"><small>'+safe(g)+'</small>'+safe(t)+'</a>').join('')||'<p>没有匹配的标题，换个关键词试试。</p>'
+ dialog.scrollTop=0
+}
+function openDialog(files){
+ if(!data)return
+ downloads=files
+ input.placeholder=files?'选择要下载的 PDF':'搜索主课、专题、练习和小节'
+ dialog.setAttribute('aria-label',input.placeholder)
+ input.value='';search();dialog.showModal();input.focus()
+}
+$('#search').onclick=()=>openDialog(false)
+$('#downloads').onclick=()=>openDialog(true)
+input.oninput=search
+input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#results a')?.click()}}
+$('#results').onclick=e=>{
+ const link=e.target.closest('a')
+ if(link){dialog.close();if(!downloads&&link.hash===location.hash)route()}
+}
+dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+window.addEventListener('keydown',e=>{
+ if(!topicsModal.open&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').click()}
+})
+if(!navigator.platform.includes('Mac'))$('kbd').textContent='Ctrl K'
+history.scrollRestoration='manual'
+fetch('library.json').then(r=>r.json()).then(d=>{
+ data=d;books=[...data.chapters,...data.topics]
+ indexBank();renderTopics()
+ window.addEventListener('hashchange',route)
+ return route()
+}).catch(err=>{console.error(err);failed($('#home'))})

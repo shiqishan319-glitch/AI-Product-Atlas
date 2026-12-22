@@ -1,0 +1,49 @@
+name: 案例补充
+description: 推荐能帮助理解课程概念的公开案例。
+title: "[案例] "
+body:
+  - type: markdown
+    attributes:
+      value: 请使用一手公开来源，不要提交私有项目材料、账号凭据或个人联系信息。
+  - type: textarea
+    id: case_summary
+    attributes:
+      label: 案例内容
+      description: 简述具体任务、操作过程或观察到的结果。
+    validations:
+      required: true
+  - type: textarea
+    id: teaching_value
+    attributes:
+      label: 教学意义
+      description: 这个案例能解释哪个概念、取舍或常见误解？
+    validations:
+      required: true
+  - type: input
+    id: placement
+    attributes:
+      label: 建议放入的主课或专题位置
+      placeholder: 文件名或章节标题；尚不确定可留空
+    validations:
+      required: false
+  - type: textarea
+    id: primary_sources
+    attributes:
+      label: 一手公开来源
+      description: 提供官方文档、原始研究或公开演示链接，并说明它支持哪些内容。
+    validations:
+      required: true
+  - type: input
+    id: version_or_date
+    attributes:
+      label: 适用版本或日期
+      description: 写明产品版本、资料时点或核对日期；来源未标注时请说明。
+    validations:
+      required: false
+  - type: textarea
+    id: screenshot_source
+    attributes:
+      label: 截图来源与敏感信息
+      description: 如附图，请写明原始公开出处、截帧时间（如适用）及是否含敏感信息。请勿上传含敏感信息的截图；未附图可留空。
+    validations:
+      required: false

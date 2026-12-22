@@ -1,0 +1,85 @@
+/* Paper, ink and construction marks. The graph keeps the same hit areas. */
+:root.manuscript.light{
+ --paper:#faf8f0;--bg:#fbfaf5;--panel:#fffef9;--ink:#302e28;--mid:#726b60;
+ --line:#51463530;--tint:#a13c20;--strong:#ac472a;--shade:#89572809
+}
+:root.manuscript{
+ --display:Georgia,"Songti SC","STSong","Noto Serif CJK SC",serif;
+ --paper:#222320;--bg:#1d1e1b;--panel:#2b2c28;--ink:#f6f2e8;--mid:#c4bbab;
+ --line:#ece3d435;--tint:#f5a180;--strong:#eb9473;--shade:#efdebf0b
+}
+.manuscript{
+ & .brand img{content:url(sketch.svg)}
+ & .brand,.bar h1,#map-top h1,#inspector h2,.blurb h2,article h1{font-family:var(--display);letter-spacing:.02em}
+ & .top nav a[aria-current]:after,.hub span:after{
+   content:"";position:absolute;inset:auto 0 -1px;height:5px;background:currentColor;
+   clip-path:polygon(1% 41%,37% 19%,87% 32%,100% 67%,55% 60%,2% 97%,32% 48%)
+ }
+ & .top nav a[aria-current]:after{bottom:10px}
+ & #zoom,& #search,& #inspector,& .map-read{border-radius:7px;box-shadow:none}
+ & #map{background:var(--paper) url(paper.svg)}
+ & #map-top p{font-size:14px;margin-top:2px}
+ & #map-top h1{font-size:24px}
+ & #plane:before{
+   content:'';position:absolute;inset:0;pointer-events:none;opacity:.16;
+   background:linear-gradient(90deg,transparent calc(50% - .5px),var(--mid) 50%,transparent calc(50% + .5px)),
+     linear-gradient(transparent calc(47.35% - .5px),var(--mid) 47.35%,transparent calc(47.35% + .5px));
+   mask-image:radial-gradient(ellipse closest-side,black 50%,transparent 102%)
+ }
+ & .wires path{stroke-width:1.05;opacity:.52}
+ & .wires .stem{stroke-width:1.55;opacity:.7}
+ & #viewport:not(.local) #plane:not(:has(.vertex.chosen)){
+   & .vertex.minor:not(:hover){opacity:.65}
+   & .wires .branch{opacity:.32}
+ }
+ & .wires .dim{opacity:.12}
+ & .wires .lit{stroke-width:1.9;opacity:1}
+ & #viewport.local .wires .lit{stroke-width:1.25;opacity:.62}
+ & .vertex{--pigment:var(--node)}
+ & #viewport .vertex i,& #viewport.local .vertex.main-node i{
+  color:var(--pigment);background:var(--paper);box-shadow:none;
+  border:1px solid color-mix(in srgb,var(--pigment) 40%,transparent);
+  border-radius:52% 48% 49% 51%/48% 53% 47% 52%
+ }
+ & .vertex i svg{stroke-width:1.6}
+ & .vertex span{font-weight:500;letter-spacing:.01em;line-height:1.55;background:var(--paper)}
+ & .hub span{font-family:var(--display);font-weight:bold}
+ & .hub span:after{color:var(--pigment);bottom:-3px;transform:rotate(-1.8deg)}
+ & #viewport .study i,& #viewport.local .vertex.main-node.study i{border:0}
+ & #viewport.local .vertex.satellite.study:not(.hub) i svg{width:53px;height:53px}
+ & #viewport.local .vertex.satellite.study:not(.hub) span{top:calc(50% + 29px)}
+ & #viewport .study i svg{width:134%;height:134%;position:absolute;overflow:visible;stroke:none}
+ & #viewport .origin.study i svg{height:150%;width:150%}
+ & .study.hub span{top:calc(100% + 10px)}
+ & #viewport .origin.hub span,& #viewport.local .vertex.main-node span{top:calc(100% + 17px);color:var(--pigment)}
+ & .vertex.chosen span{font-weight:700;color:var(--tint)}
+ & .vertex.chosen i{transform:scale(1.035)}
+ & #viewport.local .vertex.main-node:not(.study) i{border:1.5px solid var(--pigment);outline:1px solid var(--pigment);outline-offset:5px}
+ & #legend button:before,& .related b:before{width:15px;height:5px;border-radius:60% 20% 50% 15%;transform:rotate(-10deg)}
+ & #filters button[aria-pressed=true],& #filters button:hover,& details summary:hover{background:var(--shade);border-color:var(--strong)}
+ & .card,& details{border-radius:9px}
+ & .cover{filter:sepia(.55) saturate(.66)}
+}
+:root.manuscript:not(.light){
+ & .vertex{--pigment:color-mix(in srgb,var(--node) 45%,#fff6db)}
+ & .wires{filter:brightness(1.8)}
+ & .brand img{filter:brightness(1.9)}
+}
+@media(max-height:765px) and (min-width:781px){
+ .manuscript #viewport:not(.local) .study.hub:not(.origin) span{top:calc(100% + 4px)}
+}
+@media(max-width:780px){
+ .manuscript #viewport.local .vertex.study.satellite span{top:calc(100% + 10px)}
+ .manuscript #viewport.local .vertex.satellite.study:not(.hub) i svg{width:37px;height:37px}
+ .manuscript #viewport.local .vertex.satellite.study:not(.hub) span{top:calc(50% + 20px)}
+ .manuscript #map-top p{font-size:12px}
+}
+
+@media(max-width:780px){
+ .manuscript #viewport.local .vertex.main-node span{top:calc(100% + 10px)}
+ .manuscript #viewport.local .vertex.hub.satellite span{top:calc(100% + 6px)}
+}
+@media(max-width:369px){
+ .manuscript #viewport.local .vertex.satellite.study:not(.hub) span{top:calc(50% + 17px)}
+ .manuscript #viewport.local .vertex.main-node span{top:calc(100% + 5px)}
+}
