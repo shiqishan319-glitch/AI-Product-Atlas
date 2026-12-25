@@ -161,7 +161,12 @@ function materials(n,nodes){
  const section=primary.sections.findIndex(([,s])=>s.startsWith(target+' '))
  const start=direct?read(primary)+'/'+section:read(primary)
  const title=direct?primary.sections[section][1]:primary.title.replace(/^第.章 /,'')
- const intro=primary.intro||desc[data.chapters.indexOf(primary)-1]
+ const intro=({
+   llm:'模型怎样接着上文生成下一个词元？从生成原理看懂它擅长什么，什么时候会出错。',
+   prompt:'拿同一个任务练习写指令、给示例、组织材料，观察回答会怎样变化。',
+   rag:'资料找错了，和找对资料却答错了，分别该从哪一步查起？',
+   multi:'从语音、图片到视频，看看模型怎样把不同形式的输入联系起来。'
+ })[n.id]||primary.intro||desc[data.chapters.indexOf(primary)-1]
  return '<div class="panel-head"><h2>'+n.name+'</h2><button class="close-map" aria-label="关闭详情">×</button></div>'+
    '<p class="node-intro">'+safe(intro)+'</p>'+
    '<a class="map-read" href="'+start+'">'+icon('book')+'<span>'+(direct?'阅读本节':topical?'阅读专题':'阅读主课')+' · '+safe(title)+'</span></a>'+
@@ -211,6 +216,7 @@ function buildAtlas(){
    })
  layer.call(camera).on('dblclick.zoom',null)
  function layout(){
+   resumeLinks()
    const w=view.clientWidth,h=view.clientHeight
    if(!w||!h)return
    resetBranch()
@@ -298,13 +304,17 @@ function buildAtlas(){
    lines.classed('lit',e=>!!node&&onBranch(e)).classed('dim',e=>!!node&&!onBranch(e))
  }
  let preview,exitTimer,pending,enterTimer
+ function cancelExit(){
+   clearTimeout(exitTimer)
+   exitTimer=null
+ }
  function cancelHover(){
    clearTimeout(enterTimer)
    pending=null
  }
  function resetBranch(){
    cancelHover()
-   clearTimeout(exitTimer)
+   cancelExit()
    preview?.branch.classList.remove('expanded')
    preview=null
    highlight(current)
@@ -371,9 +381,9 @@ function buildAtlas(){
  }
  function reveal(n){
    cancelHover()
-   clearTimeout(exitTimer)
+   cancelExit()
    if(preview===n)return
-   if(preview)resetBranch()
+   preview?.branch.classList.remove('expanded')
    preview=n
    if(!n.branch.hidden){
      placeBranch(n)
@@ -381,32 +391,55 @@ function buildAtlas(){
    }
    highlight(n)
  }
- // A passing pointer only gets local feedback. Dwell before changing the whole tree.
+ // Only the detail view needs a pause before opening its chapter links.
  function hover(n){
    if(pending===n)return
    cancelHover()
-   if(preview===n){clearTimeout(exitTimer);return}
+   if(preview===n){cancelExit();return}
    pending=n
-   enterTimer=setTimeout(()=>reveal(n),current?110:75)
+   enterTimer=setTimeout(()=>reveal(n),110)
  }
  function leave(n){
    if(pending===n){
      cancelHover()
      n=preview
    }
-   if(!n||preview!==n)return
-   clearTimeout(exitTimer)
+   if(!n||preview!==n||exitTimer)return
    exitTimer=setTimeout(()=>{
+     exitTimer=null
      if(pending||preview!==n||n.branch.matches(':focus-within,:hover')||n.el.matches(':focus-visible,:hover'))return
      resetBranch()
-   },n.branch.hidden?55:200)
+   },n.branch.hidden?165:200)
  }
+ // Preview nearby nodes while crossing the gaps. Only actual buttons accept clicks.
+ const byButton=new Map()
+ view.onpointermove=e=>{
+   if(current||e.buttons||e.pointerType!=='mouse')return
+   const direct=byButton.get(e.target.closest('.vertex'))
+   if(direct)return reveal(direct)
+   const zoom=d3.zoomTransform(view)
+   const [x,y]=zoom.invert(d3.pointer(e,view))
+   let closest,score=Infinity
+   for(const n of nodes.values()){
+     const distance=Math.hypot(x-n.cx,y-n.cy)*zoom.k
+     const radius=(n.hub?72:54)*Math.min(zoom.k,1.3)
+     // A small preference for the current node prevents jitter on a boundary.
+     const d=distance-(n===preview?9:0)
+     if(d<radius&&d<score){closest=n;score=d}
+   }
+   if(closest)reveal(closest)
+   else leave(preview)
+ }
+ view.onpointerleave=()=>{if(!current)leave(preview)}
  function select(n,focus=false){
    const prev=current
    current=n
-   const hash=n?'#home/'+n.id:'#home'
-   if(location.hash!==hash)history.replaceState(null,'',hash)
+   const mode=/^#(path\/[0-4]|mastery)$/.test(location.hash)?location.hash:null
+   const returnTo=mode||history.state?.returnTo
+   const hash=n?'#home/'+n.id:(returnTo||'#home')
+   if(location.hash!==hash)history.replaceState(n&&returnTo?{returnTo}:null,'',hash)
    panel.hidden=!n
+   applyMapMode()
    layout()
    // Change the arrangement in one frame. Sibling selections keep their positions.
    if(!reducedMotion.matches){
@@ -420,6 +453,13 @@ function buildAtlas(){
    }
    panel.style.setProperty('--node',n.color)
    panel.innerHTML=materials(n,nodes)
+   if(n.hub)panel.querySelector('.node-intro').insertAdjacentHTML('afterend','<small class="branch-count">已读 '+n.el.dataset.progress+' 篇</small>')
+   const terms=lexicon.filter(row=>row[5]===n.id)
+   if(terms.length){
+     panel.insertAdjacentHTML('beforeend','<h3>概念</h3><div class="glossary">'+terms.map(([term])=>'<button>'+term+'</button>').join(' ')+'</div>')
+     for(const btn of panel.querySelectorAll('.glossary button'))btn.onclick=e=>{e.stopPropagation();explain(btn.textContent,btn)}
+   }
+   study.markLinks(panel)
    const notes=leafLinks(n,nodes,panel)
    if(notes)panel.querySelector('.node-intro').insertAdjacentHTML('afterend','<div class="section-shortcuts">'+notes+'</div>')
    for(const a of panel.querySelectorAll('a[href^="#read/"]')){
@@ -437,12 +477,23 @@ function buildAtlas(){
  }
  for(const n of nodes.values()){
    const btn=n.el=document.createElement('button')
+   btn.dataset.node=n.id
+   btn.addEventListener('spotlight',()=>{
+     const k=1.28
+     const t=d3.zoomIdentity.translate(view.clientWidth/2-k*n.cx,view.clientHeight/2-k*n.cy).scale(k)
+     layer.interrupt()
+     const move=reducedMotion.matches?layer:layer.transition().duration(420).ease(d3.easeCubicInOut)
+     move.call(camera.transform,t)
+     reveal(n)
+     $('#map-top p').textContent=n.name+' · 点击节点查看章节'
+     $('#overview').hidden=false
+   })
    btn.className='vertex'+(n.hub?' hub':'')+(n.id==='root'?' origin':'')
    btn.style.cssText='--node:'+n.color+';left:'+n.x+'px;top:'+n.y+'px'
-   const study=manuscript
-   if(study)btn.classList.add('study',n.hub?'major':'minor')
-   btn.innerHTML='<i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="'+(study?'studies':'symbols')+'.svg#'+n.id+'"/></svg></i><span>'+n.name+'</span>'
+   if(manuscript)btn.classList.add('study',n.hub?'major':'minor')
+   btn.innerHTML='<i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="'+(manuscript?'studies':'symbols')+'.svg#'+n.id+'"/></svg></i><span>'+n.name+'</span>'
    btn.setAttribute('aria-pressed','false')
+   study.graphMark(btn,n)
    btn.onclick=e=>select(n===current?null:n,e.detail===0)
    const branch=n.branch=document.createElement('div')
    branch.className='leaves'
@@ -450,9 +501,10 @@ function buildAtlas(){
    branch.innerHTML=leafLinks(n,nodes)
    branch.insertAdjacentHTML('afterbegin','<svg aria-hidden="true">'+ '<path/>'.repeat(branch.children.length)+'</svg>')
    // Repositioned nodes can enter a stationary pointer after a click.
-   btn.onpointermove=e=>{if(!e.buttons&&e.pointerType==='mouse')hover(n)}
+   byButton.set(btn,n)
+   btn.onpointermove=e=>{if(current&&!e.buttons&&e.pointerType==='mouse')hover(n)}
    btn.onpointerdown=cancelHover
-   btn.onpointerleave=()=>leave(n)
+   btn.onpointerleave=()=>{if(current)leave(n)}
    btn.onfocus=()=>{if(btn.matches(':focus-visible')){
      layer.call(camera.transform,d3.zoomIdentity)
      reveal(n)
@@ -500,5 +552,11 @@ function buildAtlas(){
    const size=view.clientWidth+':'+view.clientHeight
    if(size!==prevSize)layout()
  }).observe(view)
- return id=>id&&nodes.has(id)?select(nodes.get(id)):current?select(null):layout()
+ return id=>{
+   if(id&&nodes.has(id))return select(nodes.get(id))
+   current=null
+   panel.hidden=true
+   for(const item of nodes.values())item.el.setAttribute('aria-pressed','false')
+   layout()
+ }
 }

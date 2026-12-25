@@ -3,9 +3,10 @@ from pathlib import Path
 import json
 import re
 import shutil
+import hashlib
 from urllib.parse import unquote, urlsplit
 
-from PIL import Image
+from PIL import Image, ImageDraw
 import markdown
 from bs4 import BeautifulSoup
 
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build/pages"
 COURSE = "AI产品大师课.pdf"
 IMAGES = set()
+PASSAGES = []
 
 
 def content(source):
@@ -126,9 +128,22 @@ def book(path, title, pdf, group, bank, intro=""):
         sections.append([h.name, h.get_text().strip()])
     key = path.stem
     bank.extend(questions(soup, key))
+    # Stable, public links: never put personal notes or selection text in the URL.
+    ids = set()
+    for block in soup.select("p, li, h3, h4, tr, pre"):
+        text = block.get_text().strip()
+        if not text:
+            continue
+        anchor = block.get("id") or "p-" + hashlib.sha256(text.encode()).hexdigest()[:14]
+        while anchor in ids:
+            anchor += "-2"
+        ids.add(anchor)
+        block["id"] = anchor
+        PASSAGES.append((key, anchor, text))
+    minutes = max(1, round(len(soup.get_text(strip=True)) / 400))
     (OUT / "text" / f"{key}.html").write_text(str(soup), encoding="utf-8")
     assert (ROOT / pdf).is_file()
-    return dict(key=key, title=title, pdf=pdf, sections=sections, group=group, intro=intro)
+    return dict(key=key, title=title, pdf=pdf, sections=sections, group=group, intro=intro, minutes=minutes)
 
 
 def exercises():
@@ -150,12 +165,53 @@ def exercises():
     return items
 
 
+def complete_self_checks(bank):
+    """Match the standalone worked examples by prompt, independently of question order."""
+    source = (ROOT / "site" / "主课自测解答.md").read_text(encoding="utf-8")
+    answers = {}
+    for chapter in re.split(r"^## ", source, flags=re.M)[1:]:
+        for block in re.split(r"^### ", chapter, flags=re.M)[1:]:
+            title, body = block.strip().split("\n", 1)
+            assert title not in answers and body.strip(), title
+            answers[title] = str(content(body.strip()))
+    for item in bank:
+        if not item["answer"]:
+            item["answer"] = answers.pop(item["title"])
+            item["example"] = True
+    assert not answers, f"Unmatched self-checks: {list(answers)}"
+
+
+def offline(books):
+    # The compass mark is drawn at high resolution for launcher icons.
+    for size in (192, 512):
+        icon = Image.new("RGB", (1024, 1024), "#faf8f0")
+        pen = ImageDraw.Draw(icon)
+        ink = "#a44329"
+        pen.ellipse((113, 113, 911, 911), outline=ink, width=33)
+        pen.line([(184,780),(512,173),(840,780),(184,780)], fill=ink, width=36, joint="curve")
+        pen.line([(512,60),(512,964)], fill=ink, width=19)
+        pen.line([(242,582),(780,556)], fill=ink, width=23)
+        icon.resize((size,size), Image.Resampling.LANCZOS).save(OUT / f"atlas-{size}.png")
+    core = sorted(p for p in OUT.iterdir() if p.suffix in {".js",".css",".html",".svg",".json",".webmanifest",".png",".csv"} and p.name != "sw.js")
+    core += [OUT / "text" / (b["key"] + ".html") for b in books]
+    script = (ROOT / "site/sw.js").read_text(encoding="utf-8")
+    digest = hashlib.sha256(script.encode())
+    for path in core:
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    config = {"version": digest.hexdigest()[:16], "files": [p.relative_to(OUT).as_posix() for p in core]}
+    (OUT / "sw.js").write_text("const build=" + json.dumps(config) + ";\n" + script, encoding="utf-8")
+
+
 def build():
+    PASSAGES.clear()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "text").mkdir(exist_ok=True)
-    for name in ("index.html", "style.css", "art.js", "graph.css", "symbols.svg", "studies.svg", "paper.svg", "sketch.svg", "manuscript.css", "lucide.LICENSE.txt", "d3.min.js", "d3.LICENSE.txt", "graph.js", "app.js", "mark.svg"):
+    for name in ("index.html", "style.css", "art.js", "graph.css", "symbols.svg", "studies.svg", "paper.svg", "sketch.svg", "manuscript.css", "lucide.LICENSE.txt", "d3.min.js", "d3.LICENSE.txt", "graph.js", "app.js", "mark.svg", "study.js", "study.css"):
         shutil.copy2(ROOT / "site" / name, OUT)
     bank = exercises()
+    for name in ("atlas.js","practice.js","reader.js","tools.css","learning.js","learning.css","manifest.webmanifest"):
+        shutil.copy2(ROOT / "site" / name, OUT)
     chapters = [book(p, "", COURSE, "主课", bank) for p in sorted(ROOT.glob("course/0*.md"))]
     topics = []
     index = (ROOT / "topics/README.md").read_text(encoding="utf-8")
@@ -168,6 +224,11 @@ def build():
         key = unquote(filename)
         topics.append(book(ROOT / "topics" / (key+".md"), title, key+".pdf", groups[key], bank, intro))
     assert len(chapters) == 10 and len(topics) == 23
+    complete_self_checks(bank)
+    for i, item in enumerate(bank):
+        PASSAGES.append((i, "", BeautifulSoup(item["problem"] + item["answer"], "html.parser").get_text(" ", strip=True)))
+    (OUT / "search.json").write_text(json.dumps(PASSAGES, ensure_ascii=False), encoding="utf-8")
+    (OUT / "pictures.json").write_text(json.dumps(sorted(IMAGES), ensure_ascii=False), encoding="utf-8")
     data = dict(chapters=chapters, topics=topics, cases=bank)
     (OUT / "library.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     for path in IMAGES:
@@ -176,6 +237,7 @@ def build():
     (OUT / ".nojekyll").touch()
     for f in ["LICENSE-MIT", "LICENSE-CC-BY-NC-SA-4.0.txt", COURSE, "错误分析练习·40段会议.csv", *(t["pdf"] for t in topics)]:
         shutil.copy2(ROOT / f, OUT)
+    offline(chapters + topics)
     print("Built", OUT)
 
 

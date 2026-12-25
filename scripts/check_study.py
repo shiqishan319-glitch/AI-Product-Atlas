@@ -1,0 +1,226 @@
+"""Exercise the static reading site in disposable browser contexts."""
+import os
+import sys
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(browser, url):
+    errors = []
+
+    def page(width):
+        tab = browser.new_page(viewport={"width": width, "height": 850})
+        tab.on("pageerror", lambda error: errors.append(error))
+        tab.on("dialog", lambda dialog: dialog.accept())
+        tab.set_default_timeout(5000)
+        return tab
+
+    source = page(1400)
+    source.goto(url + "#read/02-technical-foundations")
+    source.locator(".mark-read").first.click()
+    source.locator("article h2").first.scroll_into_view_if_needed()
+    source.evaluate("""() => {
+        const paragraphs = [...document.querySelectorAll('article p')].filter(p=>p.textContent.trim())
+        const range = document.createRange()
+        range.setStart(paragraphs[0], 0)
+        range.setEnd(paragraphs[1], 1)
+        getSelection().removeAllRanges()
+        getSelection().addRange(range)
+    }""")
+    source.get_by_text("写笔记", exact=True).click()
+    source.locator("#ink-editor textarea").fill("跨段 <示例>")
+    source.locator("#save-ink").click()
+    expect(source.locator(".ink-pen")).to_be_visible()
+    source.reload()
+    expect(source.locator(".ink-pen")).to_be_visible()
+    source.goto(url + "#home")
+    branch = source.locator("#plane .vertex").filter(has_text="技术基础")
+    expect(branch).to_have_attribute("data-progress", "1/2")
+
+    source.goto(url + "#practice/1")
+    source.locator("#q1 textarea").fill("自己的判断")
+    source.locator("#q1 textarea").blur()
+    source.locator("#q1 textarea").fill("新的判断")
+    for flag in ("star", "review"):
+        source.locator(f"#q1 [data-flag={flag}]").click()
+    expect(source.locator("#q1 [role=status]")).to_have_text("已保存")
+    source.goto(url + "#notes")
+    source.locator(".note-menu summary").click()
+    with source.expect_download() as md:
+        source.get_by_text("导出笔记", exact=True).click()
+    assert "跨段 <示例>" in md.value.path().read_text(encoding="utf-8")
+    with source.expect_download() as backup:
+        source.get_by_text("备份学习记录", exact=True).click()
+
+    target = page(390)
+    target.goto(url + "#notes")
+    expect(target.locator(".study-empty")).to_be_visible()
+    upload = target.locator(".notes input")
+    upload.set_input_files({"name": "backup.json", "mimeType": "application/json",
+                            "buffer": backup.value.path().read_bytes()})
+    target.locator(".notes section a").click()
+    expect(target.locator(".mark-read").first).to_have_text("已读")
+    target.locator(".ink-pen").click()
+    expect(target.locator("#ink-editor textarea")).to_have_value("跨段 <示例>")
+    target.locator("#erase-ink").click()
+    expect(target.locator("mark[data-ink]")).to_have_count(0)
+
+    target.goto(url + "#practice")
+    target.locator("#filters select").select_option("review")
+    expect(target.locator(".case")).to_have_count(1)
+    target.locator(".case>summary").click()
+    expect(target.locator("#q1 textarea")).to_have_value("新的判断")
+    target.get_by_text("对比回答", exact=True).click()
+    expect(target.locator(".versions p")).to_have_text(["自己的判断", "新的判断"])
+    target.keyboard.press("Escape")
+    expect(target.locator("#q1 [data-flag=star]")).to_have_attribute("aria-pressed", "true")
+    target.locator("#q1 [data-flag=done]").click()
+    expect(target.locator("#q1 [data-flag=review]")).to_have_attribute("aria-pressed", "false")
+    assert target.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors, errors
+
+
+def learning(browser, url):
+    errors = []
+    page = browser.new_page(viewport={"width": 1400, "height": 880})
+    page.on("pageerror", lambda error: errors.append(error))
+    page.set_default_timeout(6000)
+    for i in range(5):
+        page.goto(url + f"#path/{i}")
+        expect(page.locator("#route-label div a")).to_have_count(4)
+        expect(page.locator("#map.journey-on")).to_be_visible()
+    page.goto(url + "#path/1")
+    page.locator(".vertex[data-node=agent]").click()
+    page.locator(".close-map").click()
+    expect(page).to_have_url(url + "#path/1")
+    page.locator("#search").click()
+    page.locator("input[type=search]").fill("过拟合")
+    page.locator('#results a[href*="/p-"]').first.click()
+    expect(page.locator("article .located")).to_contain_text("过拟合")
+    page.goto(url + "#read/02-technical-foundations")
+    page.locator(".term").filter(has_text="RAG").first.click()
+    page.locator('[data-related="Embedding"]').click()
+    with page.expect_download() as card:
+        page.locator(".term-card").click()
+    assert card.value.path().read_bytes().startswith(b"\x89PNG")
+    page.keyboard.press("Escape")
+    page.locator("#later").click()
+    page.locator("#reader-options").click()
+    page.locator(".enter-focus").click()
+    expect(page.locator("header")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("header")).to_be_visible()
+    page.goto(url + "#notes")
+    expect(page.locator('.notes section a[href*="02-technical"]')).to_be_visible()
+
+    page.goto(url + "#practice")
+    page.get_by_text("随机一题", exact=True).click()
+    expect(page.locator(".case[open] .answer-pad")).to_be_visible()
+    page.get_by_text("模拟面试", exact=True).click()
+    page.locator("#interview select").select_option("agent")
+    page.locator("#interview .action").click()
+    titles = set()
+    for i in range(5):
+        expect(page.locator("#interview h2")).to_contain_text(f"{i + 1} / 5")
+        titles.add(page.locator("#interview h3").inner_text())
+        page.locator("#interview textarea").fill(f"练习 {i}")
+        page.locator("#interview .action").click()
+        expect(page.locator(".feedback")).to_contain_text("面试追问")
+        flag = "review" if i == 0 else "done"
+        page.locator(f"#interview [data-rate={flag}]").click()
+    assert len(titles) == 5
+    expect(page.locator(".review-row")).to_have_count(5)
+    page.locator(".review-row").first.click()
+    expect(page.locator(".case[open] textarea")).to_have_value("练习 0")
+    page.goto(url + "#mastery")
+    expect(page.locator('.vertex[data-node="agent"]')).to_have_attribute("data-level", "待复习")
+
+    page.wait_for_function("!!navigator.serviceWorker.controller", timeout=20000)
+    page.context.set_offline(True)
+    page.reload()
+    expect(page.locator('.vertex[data-node="agent"]')).to_have_attribute("data-level", "待复习")
+    page.evaluate("Date.now = () => new Date().getTime() + 86401000")
+    page.goto(url + "#practice")
+    page.get_by_text("今日复习 · 1", exact=True).click()
+    page.locator("#interview .action").click()
+    page.locator('#interview [data-rate="done"]').click()
+    expect(page.locator(".review-row")).to_have_count(1)
+    page.locator("#interview .action").click()
+    page.goto(url + "#read/02-technical-foundations")
+    expect(page.locator("article h1").first).to_be_visible()
+    assert not errors, errors
+
+
+def continuity(browser, url):
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(error))
+    page.set_default_timeout(5000)
+    page.goto(url + "#practice/theme/agent")
+    page.get_by_text("随机一题", exact=True).click()
+    first = page.locator(".case[open]").get_attribute("id")
+    page.locator(".case[open] .another").click()
+    expect(page.locator(".case[open]")).not_to_have_attribute("id", first)
+    expect(page.locator('[data-theme="agent"]')).to_have_attribute("aria-pressed", "true")
+    page.goto(url + "#practice/node/rag")
+    expect(page.locator(".case")).to_have_count(4)
+    page.get_by_text("模拟面试", exact=True).click()
+    expect(page.locator("#interview select")).to_have_value("current")
+    page.locator("#interview .action").click()
+    expect(page.locator("#interview h2")).to_contain_text("1 / 4")
+    page.keyboard.press("Escape")
+    page.goto(url + "#read/02-technical-foundations/3/rag")
+    page.locator("#s3 .read-section").click()
+    page.goto(url + "#mastery")
+    expect(page.locator('.vertex[data-node="rag"]')).to_have_attribute("data-level", "已读")
+    expect(page.locator('.vertex[data-node="prompt"]')).to_have_attribute("data-level", "未探索")
+    page.locator("#map-top a").first.click()
+    expect(page.locator("#s3 .read-section")).to_have_attribute("aria-pressed", "true")
+    page.locator(".lesson-practice button").click()
+    expect(page.locator("#interview h2")).to_contain_text("1 / 3")
+    page.keyboard.press("Escape")
+    page.locator(".lesson-practice a").click()
+    expect(page.locator(".case")).to_have_count(23)
+    page.goto(url + "#read/01-product-landscape")
+    page.locator("article img").first.click()
+    page.wait_for_function("document.querySelector('#gallery img').naturalWidth > 0")
+    page.get_by_label("放大图片").click()
+    expect(page.locator("#gallery .photo-controls")).to_contain_text("140%")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#gallery form span")).to_contain_text("2 /")
+    assert page.locator('#gallery').evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.keyboard.press("Escape")
+    expect(page.locator("#gallery")).to_be_hidden()
+    page.locator(".try-question").first.click()
+    expect(page.locator("#interview h2")).to_contain_text("1 / 1")
+    page.keyboard.press("Escape")
+    page.goto(url + "#read/User%20Simulation%20Agent专项调研")
+    page.locator('img[alt*="Proxona"]').first.click()
+    expect(page.locator('#gallery .caption a').first).to_be_visible()
+    assert page.locator('#gallery').evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.keyboard.press("Escape")
+    page.locator("#search").click()
+    page.locator("#concepts").click()
+    page.locator('[data-concept="RAG"]').click()
+    expect(page.locator(".mentions a").first).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator(".mentions a").first.click()
+    expect(page.locator("article .located")).to_contain_text("RAG")
+    page.goto(url + "#practice/1")
+    for answer in ("旧回答", "新回答"):
+        page.locator("#q1 textarea").fill(answer)
+        expect(page.locator("#q1 [role=status]")).to_have_text("已保存")
+        page.reload()
+    page.get_by_text("对比回答", exact=True).click()
+    expect(page.locator(".versions p")).to_have_text(["旧回答", "新回答"])
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        chromium = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        exercise(chromium, sys.argv[1].rstrip("/") + "/")
+        learning(chromium, sys.argv[1].rstrip("/") + "/")
+        continuity(chromium, sys.argv[1].rstrip("/") + "/")
+        chromium.close()
+        print("Study checks passed.")

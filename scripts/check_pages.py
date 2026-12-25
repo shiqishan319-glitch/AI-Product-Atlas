@@ -34,9 +34,26 @@ for book in books:
 
 for item in data["cases"]:
     ids = anchors[item["book"]]
+    assert item["answer"].strip(), item["title"]
+    check_assets(BeautifulSoup(item["problem"] + item["answer"], "html.parser"))
     for field in ("anchor", "section"):
         if item.get(field):
             assert item[field] in ids, (item["book"], item[field])
 
+search = json.loads((out / "search.json").read_text(encoding="utf-8"))
+assert {k for k, _, _ in search if isinstance(k, str)} == set(anchors)
+assert {k for k, _, _ in search if isinstance(k, int)} == set(range(len(data["cases"])))
+for key, anchor, text in search:
+    if isinstance(key, str):
+        assert anchor in anchors[key], (key, anchor)
+    assert text.strip(), (key, anchor)
+worker = (out / "sw.js").read_text(encoding="utf-8").splitlines()[0]
+files = json.loads(worker.removeprefix("const build=").removesuffix(";"))["files"]
+assert {"text/" + key + ".html" for key in anchors} <= set(files)
+assert {"index.html", "search.json", "library.json", "manifest.webmanifest"} <= set(files)
+for name in files + json.loads((out / "pictures.json").read_text(encoding="utf-8")):
+    assert (out / name).is_file(), name
+assert all(b["minutes"] >= 1 for b in books)
+print(f"Checked {len(search)} search targets, {len(files)} offline files.")
 print(f"Checked {len(books)} readings, {len(data['cases'])} exercises, "
       f"{len({b['pdf'] for b in books})} PDFs.")

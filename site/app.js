@@ -1,5 +1,3 @@
-const $=q=>document.querySelector(q)
-const $$=q=>[...document.querySelectorAll(q)]
 const paths={
  search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
  book:'<path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/>',
@@ -16,7 +14,7 @@ const save=(k,v)=>{try{localStorage.setItem('pm:'+k,v)}catch{}}
 const get=k=>{try{return localStorage.getItem('pm:'+k)}catch{}}
 const safe=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const read=b=>'#read/'+encodeURIComponent(b.key)
-let light=get('theme')!=='dark', data, books, tab='course', filter='全部', mode=get('view')||'grid', active, request
+let light=get('theme')!=='dark', data, books, study, tab='course', filter='全部', mode=get('view')||'grid', active, request
 function draw(){
  if($('#home').hidden)return
  if(mode==='grid')for(const canvas of $$('.cover canvas'))paint(canvas,+canvas.dataset.kind,light)
@@ -77,25 +75,49 @@ function forNode(id){
 }
 function renderPractice(){
  const id=location.hash.split('/')[2]
+ const bookScope=location.hash.startsWith('#practice/book/')&&books.find(b=>encodeURIComponent(b.key)===id)
+ const concept=location.hash.startsWith('#practice/concept/')&&lexicon.find(t=>encodeURIComponent(t[0])===id)
  const nodeScope=location.hash.startsWith('#practice/node/')&&nodeById.get(id)
  const selectedTheme=nodeScope?(id==='root'?'全部':id):filter
- const shown=nodeScope?forNode(id):data.cases.filter(q=>filter==='全部'||q.theme===filter)
- $('.bar h1').textContent=nodeScope?nodeScope[1]+' · 自测':'自测练习'
+ let pool=data.cases.filter(q=>filter==='全部'||q.theme===filter)
+ if(bookScope)pool=data.cases.filter(q=>q.book===bookScope.key)
+ if(nodeScope)pool=forNode(id)
+ if(concept)pool=conceptCases(concept)
+ const shown=study.filterQuestions(pool)
+ $('.bar h1').textContent=bookScope?bookScope.title+' · 自测':nodeScope?nodeScope[1]+' · 自测':'自测练习'
  $('#filters').innerHTML='<button aria-pressed="'+(selectedTheme==='全部')+'" data-theme="全部">全部</button>'+
   themes.map(([key,title])=>'<button aria-pressed="'+(selectedTheme===key)+'" data-theme="'+key+'">'+title+'</button>').join('')+
   '<span class="total">'+shown.length+' 题</span>'
- $('#items').innerHTML=shown.map(q=>'<details class="case" id="q'+q.index+'"><summary><small>'+safe(selectedTheme==='全部'?nodeById.get(q.theme)[1]:nodeById.get(q.node)[1])+'</small><h2>'+safe(q.title)+'</h2></summary></details>').join('')
+ if(concept){
+   $('.bar h1').textContent=concept[0]+' · 相关自测'
+   $('#filters').innerHTML='<button id="back-concept">查看释义</button><button data-theme="全部">全部练习</button><span class="total">'+shown.length+' 题</span>'
+   $('#back-concept').onclick=()=>conceptDetail(concept[0])
+ }else if(bookScope||nodeScope){
+   const origin=bookScope?read(bookScope):'#home/'+id
+   $('#filters').innerHTML='<a href="'+origin+'">'+(bookScope?'回到原文':'回到图谱')+'</a><button data-theme="全部">全部练习</button><span class="total">'+shown.length+' 题</span>'
+ }
+ const label=q=>bookScope||nodeScope&&q.node===id?'':nodeById.get(selectedTheme==='全部'?q.theme:q.node)[1]
+ $('#items').innerHTML=shown.map(q=>'<details class="case" id="q'+q.index+'"><summary><small>'+safe(label(q))+'</small><h2>'+safe(q.title)+'</h2></summary></details>').join('')
  for(const el of $$('#items .case')){
    el.addEventListener('toggle',()=>{
      if(!el.open||el.children.length>1)return
      const q=data.cases[+el.id.slice(1)]
      const addr='#read/'+encodeURIComponent(q.book)+'/'
      el.insertAdjacentHTML('beforeend','<div class="solution">'+q.problem+
-       (q.problem?'<details><summary>参考解法</summary>'+q.answer+'</details>':q.answer||'<p>开放练习 · 先试着用自己的话回答，再对照章节复习。</p>')+
+       '<details><summary>参考解法</summary>'+q.answer+'</details>'+
        (q.anchor?'<a class="origin-link" href="'+addr+q.anchor+'">查看原题 · '+safe(q.source)+'</a>':'')+
-       (!q.answer&&q.section?'<a class="origin-link" href="'+addr+q.section.slice(1)+'">回看本节</a>':'')+'</div>')
+       (q.example&&q.section?'<a class="origin-link" href="'+addr+q.section.slice(1)+'">回看本节</a>':'')+'</div>')
+     study.answer(el,q)
+     if(shown.length>1){
+       const next=document.createElement('button')
+       next.textContent='再来一题'
+       next.className='another'
+       el.querySelector('.solution').append(next)
+     }
    })
+   study.indicate(el,data.cases[+el.id.slice(1)])
  }
+ study.practiceBar(pool)
 }
 function renderTopics(){
  const list=$('#topic-index')
@@ -109,14 +131,17 @@ function renderTopics(){
 }
 
 function update(){
+ $('#items').onclick=null
  const practice=tab==='practice',course=tab==='course'
  $('.bar h1').textContent=$('nav [aria-current]').textContent
  $('#start').hidden=!course
- $('.mode').hidden=practice
+ $('.mode').hidden=!course
+ $('#exam-controls').hidden=!practice
  for(const el of $$('.mode button'))el.setAttribute('aria-pressed',el.dataset.icon===mode)
  $('#filters').innerHTML=''
- $('#items').className=practice?'practice':mode
- if(practice){renderPractice()}else{
+ $('#items').className=practice?'practice':course?mode:'notes'
+ if(tab==='notes')study.notebook()
+ else if(practice){renderPractice()}else{
    const items=data.chapters.slice(1)
    $('#items').innerHTML=items.map((b,i)=>{
 
@@ -124,6 +149,7 @@ function update(){
     return '<a class="card" href="'+read(b)+'">'+cover+'<div class="blurb">' +'<h2>'+safe(b.title.replace(/^第.章 /,'').split('：')[0])+'</h2><p>'+safe(b.intro||desc[i])+'</p></div></a>'
    }).join('')+'<a class="preface" href="'+read(data.chapters[0])+'">课前导读 · 写在前面</a>'
  }
+ if(course)study.markLinks($('#items'))
  const last=books.find(b=>b.key===get('last'))
  if(last){
   $('#start').href=read(last)
@@ -151,16 +177,22 @@ function track(){
  const p=Math.max(0,Math.min(1,scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)))
  progress.style.width=p*100+'%'
  const blocks=$('article').children
+ const baseline=$('header').offsetHeight+32
  let lo=0,hi=blocks.length
  while(hi-lo>1){
   const mid=(lo+hi)>>1
-  if(blocks[mid].getBoundingClientRect().top<=100)lo=mid
+  if(blocks[mid].getBoundingClientRect().top<=baseline)lo=mid
   else hi=mid
  }
- save('bookmark:'+active.key,JSON.stringify({i:lo,offset:100-blocks[lo].getBoundingClientRect().top}))
+ const section=blocks[lo].dataset.section
+ if(/^s\d+$/.test(section||''))study.visit(active,+section.slice(1))
+ save('bookmark:'+active.key,JSON.stringify({i:lo,section,offset:100-blocks[lo].getBoundingClientRect().top}))
 }
 window.addEventListener('scroll',track,{passive:true})
 async function route(){
+ if(room.open)room.close()
+ study.leave()
+ leaveReader()
  const hash=location.hash.slice(1).split('/')
  const reader=$('#reader')
  if(topicsModal.open&&hash[0]!=='topics')topicsModal.close()
@@ -173,7 +205,7 @@ async function route(){
  $('#home').hidden=!!b;reader.hidden=!b
  document.title=(b?b.title+' · ':'')+'AI 产品大师课'
  if(!b){
-   const next=['course','practice'].includes(hash[0])?hash[0]:'home'
+   const next=['course','practice','notes'].includes(hash[0])?hash[0]:'home'
    const onMap=next==='home'
    $('#library').hidden=onMap
    $('#map').hidden=!onMap
@@ -184,15 +216,26 @@ async function route(){
    }
    window.scrollTo(0,0)
    if(onMap){
-     showMap(hash[1])
+     if(hash[0]==='home'&&!hash[1])save('journey','-1')
+     showMap(hash[0]==='home'?hash[1]:null)
+     applyMapMode()
+     if(hash[0]==='focus')cameraTarget(hash[1])
      if(hash[0]==='topics'&&!topicsModal.open)topicsModal.showModal()
      return
    }
    filter=hash[1]==='theme'&&themes.some(t=>t[0]===hash[2])?hash[2]:'全部'
+   if(next!=='practice'||['book','node','concept','due'].includes(hash[1])||/^\d+$/.test(hash[1]))study.resetFilter()
    tab=next;update()
+   if(hash[0]==='practice'&&hash[1]==='due'){
+     const due=data.cases.filter(q=>study.matches(q,'due'))
+     if(due.length)session(due,true)
+   }
    if(hash[0]==='practice'&&/^\d+$/.test(hash[1])){
     const el=document.getElementById('q'+hash[1])
-    if(el){el.open=true;el.scrollIntoView();return}
+    if(el){
+     if(hash[2]==='answer')el.addEventListener('toggle',()=>{el.querySelector('.solution details').open=true},{once:true})
+     el.open=true;el.scrollIntoView();return
+    }
    }
    return
  }
@@ -203,21 +246,33 @@ async function route(){
  $('footer').hidden=false
  for(const el of $$('nav a'))el.removeAttribute('aria-current')
  const next=isMain?data.chapters[data.chapters.indexOf(b)+1]:null
- reader.innerHTML='<div class="reader-head"><a href="#'+back+'">'+icon('grid')+'知识图谱'+'</a><a href="'+b.pdf+'" target="_blank">'+icon('file')+'PDF</a></div><div class="reading"><aside><details open><summary>本篇目录</summary><div></div></details></aside><article>正在加载…</article></div>'
+ reader.innerHTML='<div class="reader-head"><a href="#'+back+'">'+icon('grid')+safe(nodeById.get(back.split('/')[1])?.[1]||'全景')+' · 节点</a><a href="'+b.pdf+'" target="_blank">'+icon('file')+'PDF</a></div><div class="reading"><aside><details open><summary>本篇目录</summary><div></div></details></aside><article>正在加载…</article></div>'
  try{
+  const resSignal=request.signal
   const res=await fetch('text/'+encodeURIComponent(b.key)+'.html',{signal:request.signal})
   if(!res.ok)throw Error()
   const body=await res.text()
+  if(request.signal!==resSignal)return
   $('article').innerHTML='<h1>'+safe(b.title)+'</h1>'+body+(next?'<a class="next" href="'+read(next)+'">下一章 · '+safe(next.title)+'</a>':'')
   const toc=$('aside details')
   toc.open=innerWidth>850
   $('aside div').innerHTML=b.sections.map(([level,t],i)=>'<button class="'+level+'" data-s="'+i+'">'+safe(t)+'</button>').join('')
-  const jump=i=>{if(innerWidth<=850)toc.open=false;document.getElementById(String(i).startsWith('exercise')?i:'s'+i)?.scrollIntoView()}
+  const jump=i=>{
+    if(innerWidth<=850)toc.open=false
+    const dest=document.getElementById(/^\d+$/.test(i)?'s'+i:i)
+    if(dest&&$('article').contains(dest)){
+      dest.scrollIntoView()
+      if(String(i).startsWith('p-'))dest.classList.add('located')
+    }
+  }
   toc.onclick=e=>{if(e.target.dataset.s)jump(e.target.dataset.s)}
   let saved
   try{saved=JSON.parse(get('bookmark:'+b.key)||'null')}catch{saved=null}
   const block=saved&&$('article').children[saved.i]
-  if(hash[2])jump(hash[2])
+  study.reader(b)
+  enhanceReader(b)
+  if(hash[2]&&!hash[2].startsWith('ink-'))jump(hash[2])
+  else if(hash[2])study.locate(hash[2])
   else if(block)window.scrollBy(0,block.getBoundingClientRect().top-100+saved.offset)
   active=b;save('last',b.key);track()
  }catch(e){if(e.name!=='AbortError')failed($('article'))}
@@ -236,7 +291,7 @@ function search(){
   return
  }
  if(term)for(const [id,name] of atlasNodes){
-  if(name.toLowerCase().includes(term))hits.push(['知识图谱',name,'#home/'+id])
+   if(name.toLowerCase().includes(term))hits.push(['知识图谱',name,'#focus/'+id])
  }
  for(const b of books){
   if(b.title.toLowerCase().includes(term))hits.push([b.group,b.title,read(b)])
@@ -245,16 +300,20 @@ function search(){
  if(term)for(const b of books)b.sections.forEach(([,s],i)=>{
   if(s.toLowerCase().includes(term))hits.push([b.title,s,read(b)+'/'+i])
  })
- $('#results').innerHTML=hits.map(([g,t,u])=>'<a href="'+u+'"><small>'+safe(g)+'</small>'+safe(t)+'</a>').join('')||'<p>没有匹配的标题，换个关键词试试。</p>'
- dialog.scrollTop=0
+ fullResults(term,hits)
 }
 function openDialog(files){
  if(!data)return
+ $('#concepts').hidden=files
  downloads=files
- input.placeholder=files?'选择要下载的 PDF':'搜索主课、专题、练习和小节'
+ input.placeholder=files?'选择要下载的 PDF':'搜索课程与练习'
  dialog.setAttribute('aria-label',input.placeholder)
  input.value='';search();dialog.showModal();input.focus()
 }
+const dictionary=document.createElement('button')
+dictionary.type='button';dictionary.id='concepts';dictionary.textContent='概念索引'
+dictionary.onclick=conceptIndex
+dialog.querySelector('button').before(dictionary)
 $('#search').onclick=()=>openDialog(false)
 $('#downloads').onclick=()=>openDialog(true)
 input.oninput=search
@@ -265,13 +324,14 @@ $('#results').onclick=e=>{
 }
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 window.addEventListener('keydown',e=>{
- if(!topicsModal.open&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').click()}
+ if(!$('dialog[open]')&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search').click()}
 })
 if(!navigator.platform.includes('Mac'))$('kbd').textContent='Ctrl K'
 history.scrollRestoration='manual'
-fetch('library.json').then(r=>r.json()).then(d=>{
+fetch('library.json').then(r=>r.json()).then(async d=>{
  data=d;books=[...data.chapters,...data.topics]
  indexBank();renderTopics()
+ study=await createStudy()
  window.addEventListener('hashchange',route)
  return route()
 }).catch(err=>{console.error(err);failed($('#home'))})

@@ -32,9 +32,9 @@
    & .vertex.minor:not(:hover){opacity:.65}
    & .wires .branch{opacity:.32}
  }
- & .wires .dim{opacity:.12}
- & .wires .lit{stroke-width:1.9;opacity:1}
- & #viewport.local .wires .lit{stroke-width:1.25;opacity:.62}
+ & .wires .dim{opacity:.14}
+ & .wires .lit{opacity:.92}
+ & #viewport.local .wires .lit{opacity:.62}
  & .vertex{--pigment:var(--node)}
  & #viewport .vertex i,& #viewport.local .vertex.main-node i{
   color:var(--pigment);background:var(--paper);box-shadow:none;
@@ -52,8 +52,7 @@
  & #viewport .origin.study i svg{height:150%;width:150%}
  & .study.hub span{top:calc(100% + 10px)}
  & #viewport .origin.hub span,& #viewport.local .vertex.main-node span{top:calc(100% + 17px);color:var(--pigment)}
- & .vertex.chosen span{font-weight:700;color:var(--tint)}
- & .vertex.chosen i{transform:scale(1.035)}
+ & .vertex.chosen span{color:var(--tint)}
  & #viewport.local .vertex.main-node:not(.study) i{border:1.5px solid var(--pigment);outline:1px solid var(--pigment);outline-offset:5px}
  & #legend button:before,& .related b:before{width:15px;height:5px;border-radius:60% 20% 50% 15%;transform:rotate(-10deg)}
  & #filters button[aria-pressed=true],& #filters button:hover,& details summary:hover{background:var(--shade);border-color:var(--strong)}

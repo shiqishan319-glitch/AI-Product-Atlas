@@ -28,18 +28,18 @@ header{background:var(--panel)}
 #viewport.local .vertex.satellite:not(.hub) svg{width:23px;height:23px}
 #viewport.local .vertex.satellite:not(.hub) span{top:calc(50% + 26px);font-size:16px}
 #viewport.local .vertex.satellite{width:60px;height:60px}
-#viewport.local .wires .lit{stroke-width:1.9;opacity:.64}
 #viewport.local .hub.satellite span{font-size:16px}
 #viewport.local .vertex.main-node{width:76px;height:76px}
 #viewport.local .vertex.main-node i{width:70px;height:70px}
 #viewport.local .vertex.main-node svg{width:32px;height:32px}
 .wires{width:100%;height:100%;position:absolute;fill:none;pointer-events:none;overflow:visible}
-.wires path{stroke-width:1.7;opacity:.42;transition:opacity 100ms ease-out}
+#plane{--ink-fade:300ms cubic-bezier(.28,.08,.22,1)}
+.wires path{stroke-width:1.7;opacity:.42;transition:opacity var(--ink-fade)}
 .wires .stem{stroke-width:2.8;opacity:.58}
-.wires .lit{stroke-width:2.6;opacity:1}
+.wires .lit{opacity:1}
 .wires .dim{opacity:.085}
-.vertex{position:absolute;transform:translate(-50%,-50%) scale(var(--fit,1));width:42px;height:42px;transition:opacity 100ms ease-out}
-.vertex i{display:grid;place-items:center;background:var(--node);border:1.4px solid color-mix(in srgb,var(--node) 36%,var(--panel));border-radius:50%;width:34px;height:34px;background:color-mix(in srgb,var(--node) 9%,var(--panel));color:var(--node);box-shadow:0 2px 6px #25264c09;transition:transform 90ms ease-out}
+.vertex{position:absolute;transform:translate(-50%,-50%) scale(var(--fit,1));width:42px;height:42px;transition:opacity var(--ink-fade)}
+.vertex i{display:grid;place-items:center;background:var(--node);border:1.4px solid color-mix(in srgb,var(--node) 36%,var(--panel));border-radius:50%;width:34px;height:34px;background:color-mix(in srgb,var(--node) 9%,var(--panel));color:var(--node);box-shadow:0 2px 6px #25264c09}
 .vertex svg{width:18px;height:18px}
 .vertex span{position:absolute;top:calc(50% + 19px);font-weight:550;white-space:nowrap;line-height:1.5;font-size:15px;padding:0 4px;border-radius:5px;background:color-mix(in srgb,var(--paper) 92%,transparent)}
 .hub{width:60px;height:60px}
@@ -50,15 +50,22 @@ header{background:var(--panel)}
 .origin i{width:80px;height:80px;background:linear-gradient(145deg,#8b7dff,#4632cb);box-shadow:0 0 0 9px #7966ff20,0 0 0 20px #7966ff0d,0 8px 26px #6348e736}
 .origin svg{width:38px;height:38px}
 .origin span{font-size:21px}
-.vertex.dim{opacity:.28}
-.vertex.chosen i,.vertex:focus-visible i{transform:scale(1.14)}
-.vertex.chosen span{font-weight:750}
+.vertex.dim{opacity:.36}
+.vertex.chosen,.wires .lit{transition-duration:205ms}
+.vertex span{transition:color var(--ink-fade)}
+.vertex:focus-visible{--icon-scale:1.12}
+.vertex[aria-pressed=true] span{font-weight:750}
 @media(hover:hover){
  #viewport .vertex:hover span{color:var(--tint)}
- #viewport #plane .vertex:hover{opacity:1;transition-duration:45ms}
+ #viewport #plane .vertex:hover{opacity:1;--icon-scale:1.12}
 }
 @media(prefers-reduced-motion:no-preference){
- #viewport .vertex:active i{transform:scale(.95);transition-duration:45ms}
+ /* Transforming the wrapper would rebase the manuscript SVG's percentage size. */
+ .vertex:not(.study) i,.vertex.study i svg{
+   transform:scale(var(--icon-scale,1));transform-origin:center;
+   transition:transform 155ms cubic-bezier(.2,.65,.35,1)
+ }
+ #viewport #plane .vertex:active{--icon-scale:1.03}
 }
 #zoom,#legend{position:absolute;bottom:22px;display:flex;align-items:center;font-size:14px}
 #zoom{right:3%;background:var(--panel);border-radius:12px;padding:2px 4px;border:1px solid var(--line);box-shadow:0 3px 12px #20205009}
@@ -194,7 +201,11 @@ header{background:var(--panel)}
 .case>summary small{font-weight:500;font-family:inherit;font-size:14px;color:var(--mid)}
 .case>summary h2{font:500 17px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0}
 .case[open]>summary h2,.case>summary:hover h2{color:var(--tint)}
-.solution{padding:0 28px 22px 109px;overflow-wrap:anywhere}
+.solution{padding:0 28px 22px 109px;max-width:56rem;overflow-wrap:anywhere}
+.solution :is(ul,ol){padding-left:1.4em;margin:12px 0}
+.solution li+li{margin-top:6px}
+.solution :is(td,th){min-width:0;padding:7px;font-size:.92rem}
+.solution .origin-link+.origin-link{margin-left:1em}
 .solution img{max-width:100%;height:auto}
 .solution h4{margin:14px 0 6px}
 .solution blockquote{margin:12px 0;padding-left:16px;border-left:2px solid var(--line)}

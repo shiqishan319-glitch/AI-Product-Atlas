@@ -4,23 +4,31 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI 产品大师课</title>
 <meta name="description" content="从 AI 产品体验到技术、设计与评估。在线阅读九章主课、23 篇专题和配套自测题。">
-<link rel="icon" href="sketch.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="graph.css?v=2"><link rel="stylesheet" href="manuscript.css?v=3">
-<script defer src="art.js"></script><script defer src="d3.min.js"></script><script defer src="graph.js?v=3"></script><script defer src="app.js"></script>
+<link rel="icon" href="sketch.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="graph.css?v=5"><link rel="stylesheet" href="manuscript.css?v=5">
+<link rel="stylesheet" href="study.css">
+<meta name="theme-color" content="#faf8f0">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="atlas-192.png">
+<link rel="stylesheet" href="tools.css"><link rel="stylesheet" href="learning.css">
+<script defer src="art.js"></script><script defer src="d3.min.js"></script><script defer src="graph.js?v=6"></script><script defer src="study.js?v=2"></script>
+<script defer src="atlas.js"></script><script defer src="practice.js"></script><script defer src="reader.js"></script><script defer src="learning.js"></script><script defer src="app.js?v=4"></script>
 </head>
 <body>
 <header><div class="wrap top">
 <a href="#home" class="brand"><img src="mark.svg" alt="" width="33" height="33">AI 产品大师课</a>
-<nav aria-label="学习方式"><a href="#home">知识图谱</a><a href="#course">主课目录</a><a href="#practice">自测练习</a></nav>
+<nav aria-label="学习方式"><a href="#home">知识图谱</a><a href="#course">主课目录</a><a href="#practice">自测练习</a><a href="#notes">我的笔记</a></nav>
 <div class="tools">
 <button id="search" aria-label="搜索课程" data-icon="search"><span>搜索课程</span><kbd>⌘ K</kbd></button>
 <button id="theme" aria-label="切换明暗模式" title="切换明暗模式" data-icon="sun"></button>
 <button id="downloads" aria-label="下载 PDF" title="下载 PDF" data-icon="download"></button>
+<button id="offline" aria-label="离线阅读" title="离线阅读"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8M9 15l3 3 5-6"/></svg></button>
 </div></div><div id="progress"></div></header>
 <main id="home">
 <section id="map" aria-label="课程知识图谱">
 <div id="viewport"><div id="plane">正在加载图谱…</div></div>
 <div id="map-top"><h1>知识图谱</h1><p>选择知识点，展开关联内容</p></div>
-<button id="overview" hidden>查看全图</button><button id="all-topics" data-icon="book">全部专题</button><div id="legend"></div>
+<button id="overview" hidden>查看全图</button>
+<div id="atlas-controls"><button id="paths">学习路径</button><button id="personal" aria-pressed="false">掌握情况</button><button id="all-topics" data-icon="book">全部专题</button></div>
+<div id="legend"></div><div id="route-label" hidden></div>
 <div id="zoom"><button aria-label="缩小">−</button><button aria-label="恢复全图" title="恢复全图">100%</button><button aria-label="放大">+</button></div>
 <section id="inspector" aria-label="节点详情" hidden></section>
 </section>
@@ -28,7 +36,7 @@
 <div class="bar"><h1></h1><a id="start" href="#read/01-product-landscape" data-icon="book"><span>开始阅读</span></a>
 <div class="mode"><button data-icon="grid" aria-label="网格视图" title="网格视图"></button><button data-icon="list" aria-label="列表视图" title="列表视图"></button></div>
 </div>
-<div id="filters"></div>
+<div id="exam-controls" hidden></div><div id="filters"></div>
 <div id="items" aria-live="polite">正在加载课程…</div>
 </div>
 </main>
@@ -36,4 +44,18 @@
 <footer class="wrap">AI 产品大师课 · sqs <a href="https://github.com/shiqishan319-glitch/AI-Product-Atlas/blob/main/LICENSE.md">使用许可</a> <a href="#home">返回首页</a></footer>
 <dialog aria-label="搜索课程"><form method="dialog"><label data-icon="search"><input type="search" placeholder="搜索主课、专题、练习和小节" aria-label="搜索内容" autocomplete="off"></label><button>关闭</button></form><div id="results"></div></dialog>
 <dialog id="topics-modal" aria-label="全部专题"><form method="dialog"><h2>全部专题</h2><button>关闭</button></form><div id="topic-index"></div></dialog>
+<dialog id="guide"></dialog><dialog id="interview" aria-label="模拟面试"></dialog>
+<dialog id="gallery" aria-label="查看插图">
+ <form method="dialog"><span></span><button>关闭</button></form>
+ <div class="canvas"><img alt=""></div>
+ <div class="caption"></div>
+ <div class="photo-controls"><button aria-label="上一张">上一张</button><button aria-label="缩小图片">−</button><button aria-label="恢复图片">100%</button><button aria-label="放大图片">＋</button><button aria-label="下一张">下一张</button></div>
+</dialog>
+<div id="term-pop" hidden></div>
+<div id="ink-menu" role="group" aria-label="选中文本" hidden><button>划线</button><button>写笔记</button><button>复制</button><button>链接</button><button>卡片</button></div>
+<dialog id="ink-editor" aria-label="编辑笔记">
+<blockquote></blockquote><textarea aria-label="笔记内容" placeholder="写下你的想法…" rows="5" autofocus></textarea>
+<div><button id="erase-ink">删除划线和笔记</button><button id="close-ink">取消</button><button id="save-ink">保存笔记</button></div>
+<p role="alert"></p></dialog>
+<div role="status" id="study-msg" hidden></div>
 </body></html>
