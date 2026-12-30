@@ -1,4 +1,5 @@
 """Build a portable GitHub Pages reading site from the release sources."""
+from copy import copy
 from pathlib import Path
 import json
 import re
@@ -59,15 +60,31 @@ def questions(soup, key):
 
     def add(tag, title, answer="", problem=""):
         title = title.strip().removeprefix("「").removesuffix("」")
+        original = title
+        title = re.sub(r"」（原题：[^）]+）$", "", title)
         assert title, (key, tag)
         anchor = tag.get("id") or f"exercise{len(items)}"
         tag["id"] = anchor
+        prompt = tag
+        if tag.name == "h3":
+            prompt = tag.find_next_sibling()
+            if problem:
+                prompt = prompt.find_next_sibling()
+        prompt["data-prompt"] = anchor
+        if answer:
+            for part in following(prompt, mark=True):
+                if not part.select_one('[id^="exercise"]'):
+                    part["data-answer"] = anchor
         heading = tag.find_previous(["h1", "h2"])
         items.append(dict(title=title, book=key, anchor=anchor,
                           section=heading.get("id") if heading else None,
                           problem=problem, answer=answer))
+        if title != original:
+            items[-1]["storageTitle"] = original
+        if re.match(r"^(?:给你|用)\s*(?:3|三)\s*分钟", title):
+            items[-1]["seconds"] = 180
 
-    def following(tag):
+    def following(tag, mark=False):
         for sibling in tag.find_next_siblings():
             line = sibling.get_text(strip=True)
             if sibling.name in ("h1", "h2", "h3", "hr") or line.startswith(
@@ -78,6 +95,23 @@ def questions(soup, key):
                 ("技术机制见", "编程 Agent 横评见", "各案例来源", "来源见", sibling.a.text)
             ):
                 break
+            # Markdown can merge the last answer and a blue summary into one quote.
+            if sibling.name == "blockquote" and "🔵" in line:
+                if mark:
+                    for child in sibling.find_all(recursive=False):
+                        if child.get_text(strip=True).startswith("🔵"):
+                            return
+                        yield child
+                    continue
+                quote = copy(sibling)
+                for paragraph in quote.find_all("p", recursive=False):
+                    if paragraph.get_text(strip=True).startswith("🔵"):
+                        for tail in paragraph.find_next_siblings():
+                            tail.decompose()
+                        paragraph.decompose()
+                        if quote.get_text(strip=True):
+                            yield quote
+                        return
             yield sibling
 
     if key[:2].isdigit():
@@ -110,6 +144,12 @@ def questions(soup, key):
             if h.text.startswith("综合练习："):
                 intro = h.find_next_sibling("p")
                 add(intro, intro.strong.text, "".join(map(str, following(intro))))
+        # Append after the existing topic exercises to preserve their reading anchors.
+        for p in soup.select("blockquote > p"):
+            label = p.get_text(strip=True)
+            if re.match(r"^🟠\s*面试场景\s*▸", label):
+                add(p, label.split("▸", 1)[1], "".join(map(str, following(p))))
+                items[-1]["topicInterview"] = True
     return items
 
 
@@ -181,6 +221,21 @@ def complete_self_checks(bank):
     assert not answers, f"Unmatched self-checks: {list(answers)}"
 
 
+def tag_questions(bank):
+    # Editorial labels follow prompts, never the order of a build.
+    rows = (ROOT / "site/exercises.tsv").read_text(encoding="utf-8").splitlines()[1:]
+    labels = {}
+    for row in rows:
+        level, kind, title = row.split("\t")
+        assert title not in labels, title
+        assert level in ("了解", "掌握", "熟练"), title
+        assert kind in ("概念辨析", "产品设计", "问题诊断", "数据评估", "行业判断", "经历表达"), title
+        labels[title] = (level, kind)
+    for item in bank:
+        item["level"], item["kind"] = labels.pop(item["title"])
+    assert not labels, f"Unmatched labels: {list(labels)}"
+
+
 def offline(books):
     # The compass mark is drawn at high resolution for launcher icons.
     for size in (192, 512):
@@ -210,7 +265,7 @@ def build():
     for name in ("index.html", "style.css", "art.js", "graph.css", "symbols.svg", "studies.svg", "paper.svg", "sketch.svg", "manuscript.css", "lucide.LICENSE.txt", "d3.min.js", "d3.LICENSE.txt", "graph.js", "app.js", "mark.svg", "study.js", "study.css"):
         shutil.copy2(ROOT / "site" / name, OUT)
     bank = exercises()
-    for name in ("atlas.js","practice.js","reader.js","tools.css","learning.js","learning.css","manifest.webmanifest"):
+    for name in ("atlas.js","practice.js","reader.js","tools.css","learning.js","learning.css","desk.js","desk.css","manifest.webmanifest"):
         shutil.copy2(ROOT / "site" / name, OUT)
     chapters = [book(p, "", COURSE, "主课", bank) for p in sorted(ROOT.glob("course/0*.md"))]
     topics = []
@@ -224,7 +279,10 @@ def build():
         key = unquote(filename)
         topics.append(book(ROOT / "topics" / (key+".md"), title, key+".pdf", groups[key], bank, intro))
     assert len(chapters) == 10 and len(topics) == 23
+    # Keep published #practice/<index> links intact across all books.
+    bank.sort(key=lambda item: item.get("topicInterview", False))
     complete_self_checks(bank)
+    tag_questions(bank)
     for i, item in enumerate(bank):
         PASSAGES.append((i, "", BeautifulSoup(item["problem"] + item["answer"], "html.parser").get_text(" ", strip=True)))
     (OUT / "search.json").write_text(json.dumps(PASSAGES, ensure_ascii=False), encoding="utf-8")

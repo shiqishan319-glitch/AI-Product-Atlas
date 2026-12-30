@@ -9,6 +9,8 @@ out = Path(__file__).resolve().parents[1] / "build/pages"
 data = json.loads((out / "library.json").read_text(encoding="utf-8"))
 books = data["chapters"] + data["topics"]
 anchors = {}
+answers = {}
+prompts = set()
 
 
 def check_assets(page):
@@ -28,13 +30,30 @@ for book in books:
         assert pdf.read(5) == b"%PDF-", book["pdf"]
     doc = BeautifulSoup((out / "text" / f"{key}.html").read_text(encoding="utf-8"), "html.parser")
     check_assets(doc)
+    for prompt in doc.select("[data-prompt]"):
+        prompts.add((key, prompt["data-prompt"]))
+    for part in doc.select("[data-answer]"):
+        marker = (key, part["data-answer"])
+        answers[marker] = answers.get(marker, "") + part.get_text(strip=True)
     ids = anchors[key] = {tag["id"] for tag in doc.select("[id]")}
     for index in range(len(book["sections"])):
         assert f"s{index}" in ids, (key, index)
 
-for item in data["cases"]:
+cases = data["cases"]
+assert len(cases) == 402, "Update the published question count and verify existing links"
+assert sum(bool(item.get("topicInterview")) for item in cases) == 8
+assert {i for i, q in enumerate(cases) if q.get("seconds") == 180} == {140, 186, 248, 265}
+assert cases[113]["storageTitle"].startswith(cases[113]["title"] + "」（原题：")
+for item in cases:
     ids = anchors[item["book"]]
+    if item.get("anchor"):
+        marker = (item["book"], item["anchor"])
+        assert marker in prompts, marker
+        if not item.get("example"):
+            assert answers[marker] == BeautifulSoup(item["answer"], "html.parser").get_text(strip=True), marker
     assert item["answer"].strip(), item["title"]
+    if item["book"].startswith("09-"):
+        assert "节小结" not in item["answer"] and "本章关键认知" not in item["answer"], item["title"]
     check_assets(BeautifulSoup(item["problem"] + item["answer"], "html.parser"))
     for field in ("anchor", "section"):
         if item.get(field):

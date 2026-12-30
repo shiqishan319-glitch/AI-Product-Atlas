@@ -10,7 +10,7 @@ async function createStudy(){
    ['2.3 Prompt Engineering：怎样把需求说清楚','2.3 Prompt Engineering：你已经在做的事']
  ])
  const storageTitle=title=>originalTitles.get(title)??title
- const keyFor=q=>'q:'+q.book+':'+storageTitle(q.title)
+ const keyFor=q=>'q:'+q.book+':'+storageTitle(q.storageTitle??q.title)
  const records=new Map(),seen=new Set()
  let db,noticeTimer,scope='',selection,editing
  const notify=(message,sticky=false)=>{
@@ -183,9 +183,11 @@ async function createStudy(){
    if(f==='due')return item?.state&&(item.due||item.updated+86400000)<=Date.now()
    return f==='star'?item?.star:f==='written'?item?.text.trim():item?.state===f
  }
+ const tags={level:'',kind:''}
  function filterQuestions(pool){
-   return scope?pool.filter(q=>matches(q,scope)):pool
+   return pool.filter(q=>(!tags.level||q.level===tags.level)&&(!tags.kind||q.kind===tags.kind)&&(!scope||matches(q,scope)))
  }
+ function resetFilter(){scope=tags.level=tags.kind=''}
  function practiceBar(pool){
    examControls(pool,filterQuestions(pool))
    const select=document.createElement('select')
@@ -193,8 +195,27 @@ async function createStudy(){
    select.add(new Option('学习记录',''))
    for(const [f,title] of Object.entries(filters))select.add(new Option(title,f))
    select.value=scope
-   select.onchange=()=>{scope=select.value;renderPractice();$('#filters select').focus()}
+   select.onchange=()=>{scope=select.value;renderPractice();$('#filters [aria-label="筛选练习记录"]').focus()}
+   for(const [key,label,options] of [
+     ['level','全部等级',['了解','掌握','熟练']],
+     ['kind','全部题型',['概念辨析','产品设计','问题诊断','数据评估','行业判断','经历表达']]
+   ]){
+     const menu=document.createElement('select')
+     menu.name=key
+     menu.setAttribute('aria-label','筛选'+label.slice(2))
+     menu.add(new Option(label,''))
+     for(const opt of options)menu.add(new Option(opt,opt))
+     menu.value=tags[key]
+     menu.onchange=()=>{tags[key]=menu.value;renderPractice();$('#filters [name='+key+']').focus()}
+     $('#filters .total').before(menu)
+   }
    $('#filters .total').before(select)
+   if(scope||tags.level||tags.kind){
+     const reset=document.createElement('button')
+     reset.textContent='清除筛选'
+     reset.onclick=()=>{resetFilter();renderPractice()}
+     $('#filters .total').before(reset)
+   }
    if(!filterQuestions(pool).length)$('#items').innerHTML='<p class="study-empty">这里还没有符合条件的练习。</p>'
  }
  function indicate(el,q){
@@ -352,6 +373,7 @@ async function createStudy(){
  function locate(id){
    const mark=document.getElementById(id)
    if(!mark)return notify('原文位置已变化，划线原句和笔记仍在「我的笔记」里。')
+   revealAnswer(mark)
    mark.scrollIntoView({block:'center'})
    mark.focus({preventScroll:true})
  }
@@ -568,5 +590,5 @@ async function createStudy(){
    }
  }
  refreshProgress()
- return {graphMark,markLinks,reader,locate,leave:hideMenu,notebook,answer,indicate,filterQuestions,practiceBar,resetFilter:()=>{scope=''},record,mastery,visit,rate,matches,inks,edit,notify,download}
+ return {graphMark,markLinks,reader,locate,leave:hideMenu,notebook,answer,indicate,filterQuestions,practiceBar,resetFilter,record,mastery,visit,rate,matches,inks,edit,notify,download}
 }

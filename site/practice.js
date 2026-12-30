@@ -4,7 +4,7 @@ function plain(html){
  return temp.content.textContent.trim()
 }
 function examControls(pool,shown){
- const box=$('#exam-controls'),due=pool.filter(q=>study.matches(q,'due'))
+ const box=$('#exam-controls'),due=shown.filter(q=>study.matches(q,'due'))
  box.innerHTML='<button>随机一题</button><button>模拟面试</button>'+(due.length?'<button>今日复习 · '+due.length+'</button>':'')
  box.children[0].disabled=!shown.length
  box.children[0].onclick=()=>pick($('#items .case[open]'))
@@ -48,8 +48,9 @@ function drawQuestions(pool,count){
 }
 function interview(pool){
  const options=[['all','全部方向',data.cases],...themes.map(([id,name])=>[id,name,forNode(id)])]
+   .map(([id,name,items])=>[id,name,study.filterQuestions(items)]).filter(([,name,items])=>items.length)
  if(pool.length&&pool.length<data.cases.length)options.unshift(['current','当前题组',pool])
- const box=examPage('模拟面试','<p>每轮最多 5 题，每题 2 分钟。可以口述或写下回答，揭晓后自行评价。</p>'+
+ const box=examPage('模拟面试','<p>每轮最多 5 题，按题目要求计时，默认 2 分钟。可以口述或写下回答，揭晓后自行评价。</p>'+
   '<label>选择方向<select aria-label="选择方向">'+options.map(([id,label,items])=>'<option value="'+id+'">'+label+' · '+items.length+' 题</option>').join('')+'</select></label><button class="action">开始面试</button>')
  box.querySelector('button').onclick=()=>{
    session(drawQuestions(options[box.querySelector('select').selectedIndex][2],5),false)
@@ -90,7 +91,7 @@ function session(list,review,lesson=false){
    const q=list[i],title=(lesson?'随堂练习':review?'到期复习':'模拟面试')+'　'+(i+1)+' / '+list.length
    const box=examPage(title,'<h3>'+safe(q.title)+'</h3>'+q.problem+
      '<textarea rows="5" aria-label="本轮回答" placeholder="可以写下来，也可以口述…"></textarea><div class="exam-foot"><time></time><button class="action">查看解答</button></div><div class="feedback"></div>')
-   const deadline=Date.now()+120000
+   const deadline=Date.now()+(q.seconds??120)*1000
    function tick(){
      const left=Math.max(0,Math.ceil((deadline-Date.now())/1000))
      box.querySelector('time').textContent=left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'时间到 · 可继续作答'

@@ -1,4 +1,5 @@
 const paths={
+ pin:'<rect x="3" y="4" width="14" height="12" rx="2"/><rect x="9" y="10" width="12" height="10" rx="2" fill="var(--panel)"/>',
  search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
  book:'<path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/>',
  file:'<path d="M5 2h9l5 5v15H5zM14 2v6h5M9 13h6M9 17h6"/>',
@@ -96,7 +97,7 @@ function renderPractice(){
    const origin=bookScope?read(bookScope):'#home/'+id
    $('#filters').innerHTML='<a href="'+origin+'">'+(bookScope?'回到原文':'回到图谱')+'</a><button data-theme="全部">全部练习</button><span class="total">'+shown.length+' 题</span>'
  }
- const label=q=>bookScope||nodeScope&&q.node===id?'':nodeById.get(selectedTheme==='全部'?q.theme:q.node)[1]
+ const label=q=>[bookScope||nodeScope&&q.node===id?'':nodeById.get(selectedTheme==='全部'?q.theme:q.node)[1],q.level,q.kind].filter(Boolean).join(' · ')
  $('#items').innerHTML=shown.map(q=>'<details class="case" id="q'+q.index+'"><summary><small>'+safe(label(q))+'</small><h2>'+safe(q.title)+'</h2></summary></details>').join('')
  for(const el of $$('#items .case')){
    el.addEventListener('toggle',()=>{
@@ -104,7 +105,7 @@ function renderPractice(){
      const q=data.cases[+el.id.slice(1)]
      const addr='#read/'+encodeURIComponent(q.book)+'/'
      el.insertAdjacentHTML('beforeend','<div class="solution">'+q.problem+
-       '<details><summary>参考解法</summary>'+q.answer+'</details>'+
+       '<details><summary>显示答案</summary>'+q.answer+'</details>'+
        (q.anchor?'<a class="origin-link" href="'+addr+q.anchor+'">查看原题 · '+safe(q.source)+'</a>':'')+
        (q.example&&q.section?'<a class="origin-link" href="'+addr+q.section.slice(1)+'">回看本节</a>':'')+'</div>')
      study.answer(el,q)
@@ -176,7 +177,8 @@ function track(){
  if(!active)return
  const p=Math.max(0,Math.min(1,scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)))
  progress.style.width=p*100+'%'
- const blocks=$('article').children
+ const children=$('article').children
+ const blocks=Array.from(children).filter(el=>!el.hidden)
  const baseline=$('header').offsetHeight+32
  let lo=0,hi=blocks.length
  while(hi-lo>1){
@@ -186,7 +188,7 @@ function track(){
  }
  const section=blocks[lo].dataset.section
  if(/^s\d+$/.test(section||''))study.visit(active,+section.slice(1))
- save('bookmark:'+active.key,JSON.stringify({i:lo,section,offset:100-blocks[lo].getBoundingClientRect().top}))
+ save('bookmark:'+active.key,JSON.stringify({i:Array.prototype.indexOf.call(children,blocks[lo]),section,offset:100-blocks[lo].getBoundingClientRect().top}))
 }
 window.addEventListener('scroll',track,{passive:true})
 async function route(){
@@ -261,6 +263,7 @@ async function route(){
     if(innerWidth<=850)toc.open=false
     const dest=document.getElementById(/^\d+$/.test(i)?'s'+i:i)
     if(dest&&$('article').contains(dest)){
+      revealAnswer(dest)
       dest.scrollIntoView()
       if(String(i).startsWith('p-'))dest.classList.add('located')
     }
@@ -273,7 +276,10 @@ async function route(){
   enhanceReader(b)
   if(hash[2]&&!hash[2].startsWith('ink-'))jump(hash[2])
   else if(hash[2])study.locate(hash[2])
-  else if(block)window.scrollBy(0,block.getBoundingClientRect().top-100+saved.offset)
+  else if(block){
+    revealAnswer(block)
+    window.scrollBy(0,block.getBoundingClientRect().top-100+saved.offset)
+  }
   active=b;save('last',b.key);track()
  }catch(e){if(e.name!=='AbortError')failed($('article'))}
 }
@@ -332,6 +338,7 @@ fetch('library.json').then(r=>r.json()).then(async d=>{
  data=d;books=[...data.chapters,...data.topics]
  indexBank();renderTopics()
  study=await createStudy()
+ setupPlan()
  window.addEventListener('hashchange',route)
  return route()
 }).catch(err=>{console.error(err);failed($('#home'))})

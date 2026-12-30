@@ -40,6 +40,7 @@ function explain(word,anchor){
  termY=window.scrollY
  popup.innerHTML='<button class="dismiss" aria-label="关闭释义">×</button><strong>'+key+' · '+name+'</strong><p>'+meaning+'</p><p>例如：'+example+'</p><div>'+related.split(' ').map(k=>'<button data-related="'+k+'">'+k+'</button>').join('')+'</div><a href="'+termHref(dest)+'">'+(dest==='train'?'阅读后训练专题':'阅读 '+dest+' 节')+'</a><a href="#focus/'+node+'">图谱定位</a><button class="term-card">保存卡片</button>'
  popup.querySelector('.term-card').insertAdjacentHTML('beforebegin','<button class="references">关联段落与练习</button>')
+ popup.querySelector('.term-card').insertAdjacentHTML('beforebegin','<button class="pin-term">浮窗阅读</button>')
  popup.hidden=false
  const box=anchor.getBoundingClientRect()
  popup.style.left=Math.max(8,Math.min(innerWidth-popup.offsetWidth-8,box.left-14))+'px'
@@ -48,6 +49,7 @@ function explain(word,anchor){
    const k=e.target.dataset.related
    if(k)explain(k,anchor)
    else if(e.target.matches('.references'))conceptDetail(key)
+   else if(e.target.matches('.pin-term')){hideTerm();pinLink(termHref(dest))}
    else if(e.target.matches('.term-card'))makeCard(key+' · '+name,meaning+'\n\n例如：'+example,'概念词典')
    else if(e.target.closest('a,.dismiss'))hideTerm()
  }
@@ -219,6 +221,13 @@ function enhanceReader(b){
    btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 15l6-6M11 6l2-2a5 5 0 017 7l-3 3M13 18l-2 2a5 5 0 01-7-7l3-3"/></svg>'
    btn.onclick=()=>shareLink(read(b)+'/'+h.id.slice(1))
    h.append(btn)
+   const pin=document.createElement('button')
+   pin.className='pin-section'
+   pin.title='浮窗阅读本节'
+   pin.setAttribute('aria-label','浮窗阅读：'+b.sections[+h.id.slice(1)][1])
+   pin.innerHTML=icon('pin')
+   pin.onclick=()=>pinSection(b,+h.id.slice(1))
+   h.append(pin)
  }
  annotateTerms(a)
  lessonPractice(a,b)
@@ -242,7 +251,9 @@ function lessonPractice(article,b){
    btn.className='try-question'
    btn.setAttribute('aria-label','试着回答')
    btn.onclick=()=>session([q],false,true)
-   anchor.append(btn)
+   const prompt=article.querySelector('[data-prompt="'+q.anchor+'"]')||anchor
+   prompt.append(btn)
+   answerToggle(article,prompt,q)
  }
  const strip=document.createElement('section')
  strip.className='lesson-practice'

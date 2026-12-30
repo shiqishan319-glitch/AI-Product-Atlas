@@ -1,6 +1,6 @@
 <h1 align="center">AI Product Atlas · AI 产品大师课</h1>
 
-<p align="center">9 章主课　·　23 篇专题　·　394 道自测题　·　24 份 PDF</p>
+<p align="center">9 章主课　·　23 篇专题　·　402 道自测题　·　24 份 PDF</p>
 
 <p align="center">
   <a href="https://shiqishan319-glitch.github.io/AI-Product-Atlas/"><strong>打开知识图谱</strong></a>　·　

@@ -142,6 +142,10 @@ async function conceptDetail(word){
    related.split(' ').map(k=>'<button data-concept="'+k+'">'+k+'</button>').join('')+
    '<h3>哪些地方也讲到了它？</h3><div class="mentions">正在查找…</div></div>')
  guide.querySelector('.all-concepts').onclick=conceptIndex
+ const pin=document.createElement('button')
+ pin.textContent='浮窗阅读'
+ pin.onclick=()=>{guide.close();pinLink(termHref(dest))}
+ guide.querySelector('.definition div').append(pin)
  for(const btn of guide.querySelectorAll('[data-concept]'))btn.onclick=()=>conceptDetail(btn.dataset.concept)
  const target=guide.querySelector('.mentions')
  try{

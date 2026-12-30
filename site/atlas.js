@@ -77,6 +77,7 @@ function applyMapMode(){
    btn.dataset.step=step>=0?String(step+1)+(extra?'·4':''):''
    btn.style.setProperty('--delay',Math.max(step,0)*140+'ms')
    const info=study.mastery(id,nodeBook(id))
+   markPriority(btn,id)
    btn.dataset.level=personal?info.state:''
    btn.title=info.summary
    if(personal)btn.setAttribute('aria-description',info.summary)

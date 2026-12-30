@@ -66,7 +66,7 @@ def exercise(browser, url):
     expect(target.locator("mark[data-ink]")).to_have_count(0)
 
     target.goto(url + "#practice")
-    target.locator("#filters select").select_option("review")
+    target.get_by_label("筛选练习记录").select_option("review")
     expect(target.locator(".case")).to_have_count(1)
     target.locator(".case>summary").click()
     expect(target.locator("#q1 textarea")).to_have_value("新的判断")
@@ -151,6 +151,96 @@ def learning(browser, url):
     assert not errors, errors
 
 
+def practice_compatibility(browser, url):
+    page = browser.new_page()
+    page.goto(url + "#practice/113")
+    field = page.locator("#q113 textarea")
+    field.fill("已有的记忆题回答")
+    expect(page.locator("#q113 [role=status]")).to_have_text("已保存")
+    page.reload()
+    expect(field).to_have_value("已有的记忆题回答")
+    for index, minutes in [(140, 3), (84, 2)]:
+        # A five-minute Agent task isn't a five-minute speaking assignment.
+        page.evaluate("i => session([data.cases[i]], false)", index)
+        expect(page.locator("#interview time")).to_have_text(f"{minutes}:00")
+        page.keyboard.press("Escape")
+        expect(page.locator("#interview")).to_be_hidden()
+    page.close()
+
+
+def study_desk(browser, url):
+    page = browser.new_page(viewport={"width": 1360, "height": 850})
+    page.set_default_timeout(5000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(error))
+    page.goto(url)
+    page.locator("#plan-later").click()
+    page.reload()
+    page.locator(".vertex").first.wait_for()
+    expect(page.locator("#plan-invite")).to_be_hidden()
+    page.locator("#plan").click()
+    page.locator("[name=goal]").select_option("准备面试")
+    page.locator("[name=role]").select_option("Agent / 技术产品")
+    page.locator("[name=days]").fill("2")
+    page.locator("[name=hours]").fill("2")
+    page.get_by_label("知识库 / RAG").check()
+    page.locator("#preferences .action").click()
+    expect(page.locator(".priority")).to_have_count(3)
+    page.reload()
+    expect(page.locator(".priority[data-node=rag]")).to_be_visible()
+    page.goto(url + "#read/02-technical-foundations")
+    page.locator(".mark-read").first.click()
+    page.locator("#s3 .pin-section").click()
+    expect(page.locator(".excerpt p").first).to_be_visible()
+    page.locator(".fold").click()
+    orb = page.locator(".orb")
+    start = orb.bounding_box()
+    page.mouse.move(start["x"] + 20, start["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(1110, 510, steps=8)
+    page.mouse.up()
+    assert abs(orb.bounding_box()["x"] - 1090) < 2
+    page.mouse.move(0, 0)
+    orb.hover()
+    expect(page.locator(".reference section")).to_be_visible()
+    orb.click()
+    page.goto(url + "#read/09-interview-questions")
+    expect(page.locator(".excerpt")).to_contain_text("RAG")
+    # Fold the moved reference to reach headings underneath, then compare both.
+    page.locator(".fold").click()
+    page.locator("#s0 .pin-section").click()
+    page.locator(".orb").first.click()
+    expect(page.locator(".reference section:visible")).to_have_count(2)
+    page.locator(".remove").last.click()
+    expect(page.locator(".excerpt")).to_contain_text("RAG")
+    page.locator(".remove").click()
+    first = page.locator("article [data-answer=exercise3]").first
+    expect(first).to_be_hidden()
+    page.locator("[data-prompt=exercise3] .show-answer").click()
+    expect(first).to_be_visible()
+    page.goto(url + "#home")
+    expect(page.locator(".priority[data-node=rag] .tick")).to_have_count(1)
+    page.locator("#plan").click()
+    page.locator("#plan-clear").click()
+    expect(page.locator(".priority")).to_have_count(0)
+    expect(page.locator("[data-node=rag] .tick")).to_have_count(1)
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(url + "#practice")
+    page.get_by_label("筛选等级").select_option("熟练")
+    page.get_by_label("筛选题型").select_option("问题诊断")
+    visible = page.locator(".case")
+    assert 0 < visible.count() < 402
+    assert all("熟练 · 问题诊断" in label for label in visible.locator("summary small").all_inner_texts())
+    page.get_by_text("模拟面试", exact=True).click()
+    page.locator("#interview .action").click()
+    assert page.locator("#interview h3").inner_text() in visible.locator("h2").all_inner_texts()
+    page.keyboard.press("Escape")
+    page.get_by_text("清除筛选").click()
+    expect(visible).to_have_count(402)
+    assert not errors, errors
+    page.close()
+
+
 def continuity(browser, url):
     page = browser.new_page(viewport={"width": 390, "height": 844})
     errors = []
@@ -222,5 +312,7 @@ if __name__ == "__main__":
         exercise(chromium, sys.argv[1].rstrip("/") + "/")
         learning(chromium, sys.argv[1].rstrip("/") + "/")
         continuity(chromium, sys.argv[1].rstrip("/") + "/")
+        practice_compatibility(chromium, sys.argv[1].rstrip("/") + "/")
+        study_desk(chromium, sys.argv[1].rstrip("/") + "/")
         chromium.close()
         print("Study checks passed.")

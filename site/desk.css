@@ -1,0 +1,87 @@
+/* Red rings belong to the label, completion ticks to the illustration. */
+#plane .vertex.priority span::before,.ring{
+ content:"";display:inline-block;width:8px;height:8px;border-radius:50%;border:1.7px solid #db4738
+}
+#plane .vertex.priority span::before{position:absolute;top:1px;right:-5px;pointer-events:none}
+#plan-invite{
+ position:absolute;left:3%;top:62px;display:flex;gap:14px;align-items:center
+}
+#map:has(#plan-invite:not([hidden])) #map-top p{display:none}
+#map:is(.journey-on,.mastery) #plan-invite{display:none}
+#map:has(#inspector:not([hidden])) #plan-invite{display:none}
+#preferences p,#preferences small{color:var(--mid);font-size:.88rem}
+#plan-invite button{font-size:.88rem;color:var(--mid);padding:4px 0}
+#plan-invite #plan-start{color:var(--tint)}
+#guide #preferences{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;position:static;padding:0;border:0}
+#preferences>label{display:grid;gap:4px;font-size:.92rem}
+#preferences :is(select,input[type=number]){
+ border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit;min-width:0;
+ width:100%;height:39px;padding:6px 9px;font:inherit
+}
+#preferences input:focus-visible{outline:2px solid var(--tint)!important}
+#preferences :is(fieldset,p,div){grid-column:1/-1}
+#preferences fieldset{margin:0;padding:0;border:0;min-width:0}
+#preferences legend{margin-bottom:6px;font-size:.94rem}
+#preferences small{margin-left:8px}
+#preferences fieldset label{
+ display:inline-flex;cursor:pointer;border:1px solid var(--line);border-radius:7px;
+ font-size:.87rem;padding:4px 9px;margin:0 6px 6px 0
+}
+#preferences fieldset label:has(:checked){color:var(--tint);border-color:currentColor;background:var(--shade)}
+#preferences fieldset label:has(:disabled){opacity:.5;cursor:default}
+#preferences input[type=checkbox]{width:13px;margin:0}
+#preferences>div{display:flex;gap:20px;justify-content:flex-end;align-items:center}
+#preferences .action{background:var(--tint);color:var(--panel);padding:7px 18px}
+#preferences .ring{margin-right:4px}
+#filters select[name]{font-size:.9rem}
+#filters .total{white-space:nowrap}
+.pin-section{padding:5px;vertical-align:middle;color:var(--mid);opacity:.65}
+.pin-section:hover,.pin-section:focus-visible{opacity:1;color:var(--tint)}
+.pin-section svg{display:block;width:19px;height:19px}
+.show-answer{color:var(--tint);font-size:.9rem;margin:4px 0 4px 12px;white-space:nowrap}
+.show-answer::before{content:"显示答案 ›"}
+.show-answer[aria-expanded=true]::before{content:"收起答案 ‹"}
+.show-answer:hover{text-decoration:underline;text-underline-offset:4px}
+.reference section[hidden]{display:none}
+article .try-question+.show-answer{margin-inline-start:12px}
+.excerpt .show-answer{margin-inline-start:8px}
+.excerpt .show-answer,.show-answer{min-height:30px}
+.example-answer{margin-top:10px;padding:12px 16px;background:var(--panel);border-radius:7px}
+article blockquote:has(>[data-answer][hidden]):not(:has(>:not([hidden]))){display:none}
+.reference,.reference section{position:fixed}
+.reference .orb{
+ width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--paper);
+ color:var(--tint);border:1px solid var(--line);box-shadow:0 3px 14px #37270d20
+}
+.orb[aria-expanded=true]{outline:1px solid var(--tint);outline-offset:2px}
+.orb svg{width:21px;height:21px}
+.reference section{
+ display:flex;flex-direction:column;overflow:hidden;width:min(412px,100vw - 16px);height:min(480px,68dvh);
+ border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 10px 42px #30200d29
+}
+.orb,.ref-bar{touch-action:none;cursor:grab;user-select:none}
+.orb:active,.ref-bar:active{cursor:grabbing}
+.ref-bar{display:flex;align-items:center;gap:4px;padding:8px 10px 8px 17px;border-bottom:1px solid var(--line);background:var(--paper)}
+.ref-bar strong{font:600 1rem var(--display,serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.ref-bar button{font-size:1.22rem;line-height:32px;min-width:32px;color:var(--mid)}
+.ref-bar button:hover,.excerpt a{color:var(--tint)}
+.excerpt{padding:16px 19px;line-height:1.8;font-size:15px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.excerpt img{max-width:100%;height:auto}
+.excerpt :is(p,ol,ul,blockquote,h2,h3,h4){margin:0 0 12px}
+.excerpt :is(h2,h3,h4){font-size:1.05rem}
+.excerpt blockquote{background:var(--shade);padding:10px;border-left:2px solid var(--line)}
+.excerpt :is(ol,ul){padding-left:1.4em}
+@media(max-width:780px){
+ #atlas-controls{max-width:99vw;gap:0}
+ #atlas-controls button{padding:5px clamp(4px,1.9vw,9px);font-size:clamp(12px,3.5vw,14px)}
+ #plan-invite{top:10px;left:5%;gap:12px}
+ #plan-invite button{font-size:clamp(11px,3.5vw,13px)}
+ #guide #preferences{gap:10px}
+ #preferences fieldset label{font-size:13px;margin:0 4px 4px 0;padding:4px 7px;gap:5px}
+ #preferences>label{font-size:.85rem}
+ #preferences>label:nth-of-type(-n+2){grid-column:1/-1;display:flex;justify-content:space-between}
+ #preferences>label select{flex-basis:59%}
+ #preferences>label:nth-of-type(n+3){display:flex;flex-direction:column;align-items:stretch;justify-content:space-between}
+ #preferences :is(select,input[type=number]){font-size:16px}
+ #library:has(.practice) #filters select{font-size:13px;padding:6px 20px 6px 6px}
+}
