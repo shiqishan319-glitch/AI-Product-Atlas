@@ -48,15 +48,29 @@ article .try-question+.show-answer{margin-inline-start:12px}
 .excerpt .show-answer,.show-answer{min-height:30px}
 .example-answer{margin-top:10px;padding:12px 16px;background:var(--panel);border-radius:7px}
 article blockquote:has(>[data-answer][hidden]):not(:has(>:not([hidden]))){display:none}
-.reference,.reference section{position:fixed}
+.practice-menus{display:flex;flex-wrap:wrap;gap:7px}
+#reader.comparing{
+ width:auto;margin-left:var(--ref-left);margin-right:var(--ref-right);
+ overflow-anchor:none
+}
+#reader.comparing .reading{display:block;max-width:760px;margin-inline:auto}
+#reader.comparing aside{position:static;max-height:36dvh;margin-bottom:22px}
+#reader.comparing #margin{display:none}
+.reference section,.reference .orb{position:fixed}
 .reference .orb{
  width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--paper);
- color:var(--tint);border:1px solid var(--line);box-shadow:0 3px 14px #37270d20
+ color:var(--tint);border:1px solid var(--line);box-shadow:0 3px 14px #37270d20;
+ font:600 14px var(--display,serif);z-index:18
 }
 .orb[aria-expanded=true]{outline:1px solid var(--tint);outline-offset:2px}
-.orb svg{width:21px;height:21px}
+.orb[data-index]::after{content:attr(data-index);font:11px/1 Georgia,serif}
+.reference .orb[data-index]{align-content:center;font-size:12px}
+.reference section.foremost{z-index:16}
+.reference .ref-bar svg{display:none;width:17px;height:17px;transform:rotate(30deg);color:var(--tint);margin-right:4px}
+.reference .pinned .ref-bar svg{display:block}
 .reference section{
- display:flex;flex-direction:column;overflow:hidden;width:min(412px,100vw - 16px);height:min(480px,68dvh);
+ display:flex;flex-direction:column;overflow:hidden;width:clamp(310px,35vw - 68px,412px);
+ height:min(560px,100dvh - 106px);z-index:15;
  border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 10px 42px #30200d29
 }
 .orb,.ref-bar{touch-action:none;cursor:grab;user-select:none}
@@ -71,6 +85,27 @@ article blockquote:has(>[data-answer][hidden]):not(:has(>:not([hidden]))){displa
 .excerpt :is(h2,h3,h4){font-size:1.05rem}
 .excerpt blockquote{background:var(--shade);padding:10px;border-left:2px solid var(--line)}
 .excerpt :is(ol,ul){padding-left:1.4em}
+@media(max-width:850px){
+ .sheet-rail:not(:empty){
+   position:sticky;top:calc(var(--head) + 1px);z-index:17;display:flex;gap:8px;
+   overflow-x:auto;align-items:center;justify-content:safe end;padding:5px 12px;
+   background:var(--paper);border-bottom:1px solid var(--line)
+ }
+ .focus-mode .sheet-rail:not(:empty){top:0;padding-right:108px}
+ .reference .orb{
+   position:static;width:auto;min-width:48px;height:34px;padding-inline:10px;
+   border-radius:18px;box-shadow:none;touch-action:auto;cursor:pointer;white-space:nowrap
+ }
+ .reference .orb[aria-expanded=true]{outline:none;background:var(--tint);color:var(--panel)}
+ .reference .orb[data-index]{display:flex;gap:4px}
+ .reference section{
+   left:8px!important;top:auto!important;bottom:8px;width:calc(100% - 16px);
+   height:min(480px,60dvh,100dvh - var(--head) - 66px)
+ }
+ .reference .ref-bar{touch-action:auto;cursor:auto}
+ body:has(.sheet-rail:not(:empty)) #reader .reading article [id]{scroll-margin-top:calc(var(--head) + 60px)}
+ body:has(.sheet-rail:not(:empty)) #map{height:calc(100dvh - var(--head) - 46px)}
+}
 @media(max-width:780px){
  #atlas-controls{max-width:99vw;gap:0}
  #atlas-controls button{padding:5px clamp(4px,1.9vw,9px);font-size:clamp(12px,3.5vw,14px)}
@@ -84,4 +119,6 @@ article blockquote:has(>[data-answer][hidden]):not(:has(>:not([hidden]))){displa
  #preferences>label:nth-of-type(n+3){display:flex;flex-direction:column;align-items:stretch;justify-content:space-between}
  #preferences :is(select,input[type=number]){font-size:16px}
  #library:has(.practice) #filters select{font-size:13px;padding:6px 20px 6px 6px}
+ .practice-menus{flex-basis:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .practice-menus select{min-width:0;background-position:right 5px center!important}
 }

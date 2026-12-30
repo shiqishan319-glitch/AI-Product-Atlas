@@ -179,6 +179,10 @@ def study_desk(browser, url):
     page.locator(".vertex").first.wait_for()
     expect(page.locator("#plan-invite")).to_be_hidden()
     page.locator("#plan").click()
+    page.locator("[name=hours]").fill("10")
+    page.locator("#preferences .action").click()
+    expect(page.locator(".priority")).to_have_count(6)
+    page.locator("#plan").click()
     page.locator("[name=goal]").select_option("准备面试")
     page.locator("[name=role]").select_option("Agent / 技术产品")
     page.locator("[name=days]").fill("2")
@@ -192,6 +196,30 @@ def study_desk(browser, url):
     page.locator(".mark-read").first.click()
     page.locator("#s3 .pin-section").click()
     expect(page.locator(".excerpt p").first).to_be_visible()
+    panel = page.locator(".reference section")
+    article = page.locator("article")
+    def right(el):
+        box = el.bounding_box()
+        return box["x"] + box["width"]
+
+    assert right(article) < panel.bounding_box()["x"]
+    expect(page.locator(".orb")).to_have_text("2.4")
+    page.locator(".excerpt").evaluate("el => el.scrollTop = 180")
+    bar = page.locator(".ref-bar").bounding_box()
+    page.mouse.move(bar["x"] + 100, bar["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(125, 104, steps=8)
+    page.mouse.up()
+    pos = panel.bounding_box()
+    assert abs(pos["x"] - 25) < 2 and abs(pos["y"] - 84) < 2
+    assert right(panel) < article.bounding_box()["x"]
+    page.locator(".fold").click()
+    page.locator(".orb").hover()
+    expect(panel).to_be_visible()
+    assert panel.bounding_box() == pos
+    assert page.locator(".excerpt").evaluate("el => el.scrollTop") == 180
+    page.locator(".orb").click()
+    assert panel.bounding_box() == pos
     page.locator(".fold").click()
     orb = page.locator(".orb")
     start = orb.bounding_box()
@@ -203,14 +231,36 @@ def study_desk(browser, url):
     page.mouse.move(0, 0)
     orb.hover()
     expect(page.locator(".reference section")).to_be_visible()
+    expect(page.locator(".reference section.pinned")).to_have_count(0)
+    page.mouse.move(0, 0)
+    expect(panel).to_be_hidden()
     orb.click()
+    expect(page.locator(".reference section.pinned")).to_be_visible()
     page.goto(url + "#read/09-interview-questions")
     expect(page.locator(".excerpt")).to_contain_text("RAG")
-    # Fold the moved reference to reach headings underneath, then compare both.
+    # Reopen an older sheet beside the newest one.
     page.locator(".fold").click()
     page.locator("#s0 .pin-section").click()
     page.locator(".orb").first.click()
     expect(page.locator(".reference section:visible")).to_have_count(2)
+    assert right(panel.last) < article.bounding_box()["x"]
+    assert right(article) < panel.first.bounding_box()["x"]
+    for handle in page.locator(".orb").all():
+        handle.click(trial=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator(".reference section:visible")).to_have_count(1)
+    page.locator(".orb").last.click()
+    expect(panel.last).to_be_visible()
+    expect(panel.first).to_be_hidden()
+    page.goto(url + "#practice")
+    expect(page.locator(".reference section:visible")).to_have_count(0)
+    assert page.locator(".orb").last.bounding_box()["y"] < page.locator("#filters").bounding_box()["y"]
+    page.goto(url + "#read/09-interview-questions")
+    page.set_viewport_size({"width": 1360, "height": 850})
+    page.locator(".orb").first.click()
+    page.locator(".orb").last.click()
+    expect(panel.last).to_be_visible()
+    expect(panel.first).to_be_visible()
     page.locator(".remove").last.click()
     expect(page.locator(".excerpt")).to_contain_text("RAG")
     page.locator(".remove").click()
@@ -228,6 +278,8 @@ def study_desk(browser, url):
     page.goto(url + "#practice")
     page.get_by_label("筛选等级").select_option("熟练")
     page.get_by_label("筛选题型").select_option("问题诊断")
+    assert len({menu.bounding_box()["y"] for menu in page.locator("#filters select").all()}) == 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     visible = page.locator(".case")
     assert 0 < visible.count() < 402
     assert all("熟练 · 问题诊断" in label for label in visible.locator("summary small").all_inner_texts())

@@ -205,6 +205,8 @@ async function route(){
  try{key=decodeURIComponent(hash[1])}catch{key=''}
  const b=hash[0]==='read'&&books.find(x=>x.key===key)
  $('#home').hidden=!!b;reader.hidden=!b
+ if(!b)for(const sheet of sheets.values())sheet.fold()
+ layoutSheets()
  document.title=(b?b.title+' · ':'')+'AI 产品大师课'
  if(!b){
    const next=['course','practice','notes'].includes(hash[0])?hash[0]:'home'
@@ -257,10 +259,10 @@ async function route(){
   if(request.signal!==resSignal)return
   $('article').innerHTML='<h1>'+safe(b.title)+'</h1>'+body+(next?'<a class="next" href="'+read(next)+'">下一章 · '+safe(next.title)+'</a>':'')
   const toc=$('aside details')
-  toc.open=innerWidth>850
+  toc.open=innerWidth>850&&!reader.classList.contains('comparing')
   $('aside div').innerHTML=b.sections.map(([level,t],i)=>'<button class="'+level+'" data-s="'+i+'">'+safe(t)+'</button>').join('')
   const jump=i=>{
-    if(innerWidth<=850)toc.open=false
+    if(innerWidth<=850||reader.classList.contains('comparing'))toc.open=false
     const dest=document.getElementById(/^\d+$/.test(i)?'s'+i:i)
     if(dest&&$('article').contains(dest)){
       revealAnswer(dest)

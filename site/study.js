@@ -191,6 +191,9 @@ async function createStudy(){
  function practiceBar(pool){
    examControls(pool,filterQuestions(pool))
    const select=document.createElement('select')
+   const menus=document.createElement('div')
+   menus.className='practice-menus'
+   $('#filters .total').before(menus)
    select.setAttribute('aria-label','筛选练习记录')
    select.add(new Option('学习记录',''))
    for(const [f,title] of Object.entries(filters))select.add(new Option(title,f))
@@ -207,9 +210,9 @@ async function createStudy(){
      for(const opt of options)menu.add(new Option(opt,opt))
      menu.value=tags[key]
      menu.onchange=()=>{tags[key]=menu.value;renderPractice();$('#filters [name='+key+']').focus()}
-     $('#filters .total').before(menu)
+     menus.append(menu)
    }
-   $('#filters .total').before(select)
+   menus.append(select)
    if(scope||tags.level||tags.kind){
      const reset=document.createElement('button')
      reset.textContent='清除筛选'

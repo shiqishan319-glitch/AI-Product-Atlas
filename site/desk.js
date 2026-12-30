@@ -40,7 +40,7 @@ function prioritiesFor({goal,role,topics,days,hours}){
    if(first)scores.set(first,scores.get(first)+20)
  })
  // Short deadlines narrow the shortlist; the budget is total, not daily.
- const limit=Math.min(+days<=2?4:+days<=7?6:8,+hours<=2?3:+hours<=6?5:8)
+ const limit=Math.min(!days?8:+days<=2?4:+days<=7?6:8,+hours<=2?3:+hours<=6?5:8)
  return new Set([...scores].sort((a,b)=>b[1]-a[1]).slice(0,limit).map(([id])=>id))
 }
 function setupPlan(){
@@ -59,7 +59,7 @@ function setupPlan(){
    const guide=showGuide('学习计划','<form id="preferences">'+
      '<label>这次想做什么？<select name="goal">'+options(goals)+'</select></label>'+
      '<label>目标岗位<select name="role">'+options(roles)+'</select></label>'+
-     '<label>还有几天准备？<input name="days" type="number" min="1" max="3650" placeholder="天数" required></label>'+
+     '<label>准备天数（选填）<input name="days" type="number" min="1" max="3650" placeholder="无截止日期"></label>'+
      '<label>预计投入多少小时？<input name="hours" type="number" min="0.5" step="0.5" placeholder="总小时数" required></label>'+
      '<fieldset><legend>想重点看什么？<small>可选 3 项</small></legend>'+
      Object.keys(interests).map(x=>'<label><input type="checkbox" name="topics" value="'+x+'">'+x+'</label>').join('')+'</fieldset>'+
@@ -132,7 +132,78 @@ function pinLink(href){
 
 // Independent excerpts, not nested readers: no duplicate IDs, navigation or progress.
 const sheets=new Map()
-let topSheet=15
+const sheetRail=document.createElement('div')
+sheetRail.className='sheet-rail'
+$('header').after(sheetRail)
+const compactDesk=matchMedia('(max-width:850px)')
+const boundSheet=(v,max)=>Math.max(8,Math.min(max-8,v))
+let lastSheet=0
+function layoutSheets(){
+ const reader=$('#reader'),reading=!reader.hidden,mobile=compactDesk.matches
+ const all=[...sheets.values()]
+ const pinned=all.filter(s=>s.pinned).sort((a,b)=>b.order-a.order)
+ const slots=innerWidth<1120?1:2
+ for(const s of pinned.splice(slots))s.fold()
+ // Temporarily dock the other reference opposite the active one. Keep its saved position.
+ const opposite=pinned.length===2&&pinned[0].side===pinned[1].side?pinned[1]:null
+ const sideOf=s=>s===opposite?(s.side==='left'?'right':'left'):s.side
+ // Preserve the top paragraph when changing the line length (including late in a chapter).
+ const article=reading&&$('article')
+ const edge=$('header').offsetHeight+10
+ const anchor=article&&article.getBoundingClientRect().top<edge&&
+   [...article.children].find(el=>el.getBoundingClientRect().bottom>edge)
+ const before=anchor&&anchor.getBoundingClientRect().top
+ const margins={left:0,right:0},panels=[]
+ for(const s of pinned){
+   if(mobile)continue
+   const w=s.panel.offsetWidth,h=s.panel.offsetHeight,side=sideOf(s)
+   const max=innerWidth-w
+   const dock=side==='left'?64:max-64
+   let x=boundSheet(s===opposite?dock:s.left??dock,max)
+   const y=boundSheet(s.top??(s.y==null?90:s.y-h*.4),innerHeight-h)
+   // In a three-column layout keep the central reading column usable.
+   if(pinned.length===2&&(side==='left'?x:max-x)+w+20>innerWidth*.38)x=dock
+   s.panel.style.left=x+'px';s.panel.style.top=y+'px'
+   panels.push({x,y,w,h})
+   const width=(side==='left'?x:max-x)+w+20
+   if(width<=innerWidth-390)margins[side]=width
+ }
+ const occupied=[]
+ const available=(x,y)=>occupied.every(p=>Math.hypot(p.x-x,p.y-y)>=50)&&
+   panels.every(p=>x+42<=p.x||x>=p.x+p.w||y+42<=p.y||y>=p.y+p.h)
+ for(const s of all){
+   if(mobile)continue
+   const home=sideOf(s)==='right'?innerWidth-52:10
+   let x=reading&&s!==opposite?s.x??home:home,y=reading?s.y??innerHeight-110:innerHeight-110
+   x=boundSheet(x,innerWidth-42);y=boundSheet(y,innerHeight-42)
+   // Try the requested spot first, then the nearest free slot on the same edge.
+   if(!available(x,y)){
+     const positions=[y]
+     for(let top=innerHeight-58;top>72;top-=52)positions.push(top)
+     positions.sort((a,b)=>Math.abs(y-a)-Math.abs(y-b))
+     for(const side of [home,innerWidth-home-42]){
+       const free=positions.find(t=>available(side,t))
+       if(free!==undefined){x=side;y=free;break}
+     }
+   }
+   occupied.push({x,y})
+   s.orb.style.left=x+'px';s.orb.style.top=y+'px'
+ }
+ const comparing=reading&&!!(margins.left||margins.right)
+ const toc=$('#reader aside details')
+ if(comparing!==reader.classList.contains('comparing')&&toc){
+   if(comparing){toc.dataset.wasOpen=toc.open;toc.open=false}
+   else toc.open=!mobile&&toc.dataset.wasOpen!=='false'
+ }
+ reader.classList.toggle('comparing',comparing)
+ for(const side of ['left','right'])reader.style.setProperty('--ref-'+side,(margins[side]||22)+'px')
+ if(anchor)window.scrollBy(0,anchor.getBoundingClientRect().top-before)
+}
+window.addEventListener('resize',()=>{
+ if(!sheets.size)return
+ for(const s of sheets.values())if(!s.pinned)s.fold()
+ layoutSheets()
+})
 function pinSection(book,index){
  const section=book?.sections[index]
  if(!section)return study.notify('暂时找不到这一节')
@@ -141,101 +212,131 @@ function pinSection(book,index){
  const title=section[1]
  const wrapper=document.createElement('div')
  wrapper.className='reference'
- wrapper.innerHTML='<button class="orb" aria-expanded="false">'+icon('book')+'</button>'+
- '<section hidden><div class="ref-bar"><strong></strong><button class="fold" aria-label="收起浮窗">−</button><button class="remove" aria-label="移除浮窗">×</button></div><div class="excerpt" tabindex="0"></div></section>'
+ wrapper.innerHTML='<button class="orb" aria-expanded="false"></button>'+
+ '<section hidden><div class="ref-bar"><svg aria-label="已固定" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3h10m-8 0v7l-4 5h14l-4-5V3m-3 12v7"/></svg><strong></strong><button class="fold" aria-label="收起浮窗">−</button><button class="remove" aria-label="移除浮窗">×</button></div><div class="excerpt" tabindex="0"></div></section>'
  const orb=wrapper.querySelector('.orb'),panel=wrapper.querySelector('section')
  const bar=panel.firstChild,body=panel.lastChild
- orb.setAttribute('aria-label','对照阅读：'+title)
+ const topic=atlasNodes.find(n=>n[5]===book.key)?.[1]
+ const number=title.match(/^\d+\.\d+/)?.[0]
+ const short=(topic||title).replace(/^(AI |第.{1,4}章|[\d.、]+)\s*/,'').slice(0,2)
+ orb.textContent=topic?short:number||short||String(index+1)
+ if(topic)orb.dataset.index=number||String(index+1)
+ const label=topic?topic+' · '+title:title
+ orb.title=bar.querySelector('strong').title=label
+ orb.setAttribute('aria-label','对照阅读：'+label)
  bar.querySelector('strong').textContent=title
  panel.setAttribute('aria-label',title)
- document.body.append(wrapper)
- let x=sheets.size%2?20:innerWidth-62,y=innerHeight-110,pinned=false,timer,drag,moved=false
- const clamp=(v,max)=>Math.max(8,Math.min(max-8,v))
- for(let i=0;i<sheets.size;i++){
-   if(![...sheets.values()].some(s=>Math.hypot(s.orb.getBoundingClientRect().left-x,s.orb.getBoundingClientRect().top-y)<46))break
-   y-=52
-   if(y<20){x-=52;y=innerHeight-90}
+ sheetRail.append(wrapper)
+ const other=[...sheets.values()].find(s=>s.pinned)||[...sheets.values()].at(-1)
+ const s={orb,panel,pinned:false,side:other?.side==='right'?'left':'right',open:()=>show(true),fold}
+ sheets.set(key,s)
+ let timer,drag,moved=false
+ function raise(){
+   s.order=++lastSheet
+   for(const ref of sheets.values())ref.panel.classList.toggle('foremost',ref===s)
  }
- function position(){
-   x=clamp(x,innerWidth-orb.offsetWidth)
-   y=clamp(y,innerHeight-orb.offsetHeight)
-   wrapper.style.left=x+'px';wrapper.style.top=y+'px'
-   if(panel.hidden)return
-   const w=panel.offsetWidth,h=panel.offsetHeight
-   panel.style.left=clamp(x+orb.offsetWidth/2>innerWidth/2?x-w-6:x+orb.offsetWidth+6,innerWidth-w)+'px'
-   panel.style.top=clamp(y-h*.4,innerHeight-h)+'px'
- }
- function raise(){wrapper.style.zIndex=++topSheet}
  function show(hold){
    clearTimeout(timer)
-   pinned=hold
    raise()
    panel.hidden=false
    orb.setAttribute('aria-expanded','true')
-   position()
+   if(hold){
+     s.pinned=true
+     panel.classList.add('pinned')
+     layoutSheets()
+   }else{
+     const {left,top}=orb.getBoundingClientRect(),w=panel.offsetWidth,h=panel.offsetHeight
+     panel.style.left=boundSheet(s.left??(left>innerWidth/2?left-w-6:left+48),innerWidth-w)+'px'
+     panel.style.top=boundSheet(s.top??top-h*.4,innerHeight-h)+'px'
+   }
  }
- function hide(){
+ function fold(){
    clearTimeout(timer)
-   pinned=false
+   s.pinned=false
+   panel.classList.remove('pinned')
    panel.hidden=true
    orb.setAttribute('aria-expanded','false')
  }
+ function hide(){
+   const change=s.pinned
+   fold()
+   if(change)layoutSheets()
+ }
  function leave(){
    clearTimeout(timer)
-   if(!pinned&&!drag)timer=setTimeout(hide,260)
+   if(!s.pinned&&!drag)timer=setTimeout(hide,260)
  }
  function close(){
-   hide()
-   window.removeEventListener('resize',position)
+   fold()
    sheets.delete(key)
    wrapper.remove()
+   layoutSheets()
  }
- sheets.set(key,{open:()=>show(true),orb})
- window.addEventListener('resize',position)
- position()
  wrapper.onpointerenter=e=>{
    clearTimeout(timer)
-   if(e.pointerType==='mouse'&&!pinned&&!drag&&panel.hidden)timer=setTimeout(()=>show(false),140)
+   if(e.pointerType==='mouse'&&!compactDesk.matches&&!drag&&panel.hidden)timer=setTimeout(()=>show(false),140)
  }
  wrapper.onpointerleave=leave
- wrapper.onpointerdown=raise
- panel.onpointerdown=()=>{pinned=true;clearTimeout(timer)}
+ panel.onpointerdown=e=>{
+   if(e.target.closest('button'))return
+   if(s.pinned)raise()
+   else if(!bar.contains(e.target))show(true)
+ }
  orb.onclick=e=>{
    if(moved&&e.detail){moved=false;return}
-   if(pinned)hide()
+   if(s.pinned)hide()
    else show(true)
  }
  wrapper.onkeydown=e=>{
-   if(e.key==='Escape'){hide();orb.focus();e.stopPropagation()}
-   if(e.target===orb&&e.key.startsWith('Arrow')){
+   if(e.key==='Escape'){hide();orb.focus({preventScroll:true});e.stopPropagation()}
+   if(e.target===orb&&e.key.startsWith('Arrow')&&!compactDesk.matches){
      e.preventDefault()
-     x+=({ArrowLeft:-24,ArrowRight:24}[e.key]||0)
-     y+=({ArrowUp:-24,ArrowDown:24}[e.key]||0)
-     position()
+     s.x=boundSheet(orb.offsetLeft+({ArrowLeft:-24,ArrowRight:24}[e.key]||0),innerWidth-42)
+     s.y=boundSheet(orb.offsetTop+({ArrowUp:-24,ArrowDown:24}[e.key]||0),innerHeight-42)
+     layoutSheets()
    }
  }
- panel.querySelector('.fold').onclick=()=>{hide();orb.focus()}
+ panel.querySelector('.fold').onclick=()=>{hide();orb.focus({preventScroll:true})}
  panel.querySelector('.remove').onclick=close
  for(const handle of [orb,bar]){
    handle.onpointerdown=e=>{
-     if(!e.isPrimary||e.button!==0||handle===bar&&e.target.closest('button'))return
+     if(compactDesk.matches||!e.isPrimary||e.button!==0||e.target.closest('.ref-bar button'))return
      clearTimeout(timer)
      moved=false
-     drag={sx:e.clientX,sy:e.clientY,x,y,left:panel.offsetLeft,top:panel.offsetTop}
+     const target=handle===bar?panel:orb
+     drag={sx:e.clientX,sy:e.clientY,left:target.offsetLeft,top:target.offsetTop,target}
      handle.setPointerCapture(e.pointerId)
    }
    handle.onpointermove=e=>{
      if(!drag||!handle.hasPointerCapture(e.pointerId))return
      const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy
      if(!moved&&Math.hypot(dx,dy)<5)return
-     moved=true;x=drag.x+dx;y=drag.y+dy
-     position()
-     if(handle===bar){
-       panel.style.left=clamp(drag.left+dx,innerWidth-panel.offsetWidth)+'px'
-       panel.style.top=clamp(drag.top+dy,innerHeight-panel.offsetHeight)+'px'
-     }
+     moved=true
+     if(handle===orb&&!s.pinned)fold()
+     const el=drag.target
+     el.style.left=boundSheet(drag.left+dx,innerWidth-el.offsetWidth)+'px'
+     el.style.top=boundSheet(drag.top+dy,innerHeight-el.offsetHeight)+'px'
    }
-   handle.onlostpointercapture=()=>{drag=null;if(!wrapper.matches(':hover'))leave()}
+   handle.onlostpointercapture=()=>{
+     if(!drag)return
+     const el=drag.target
+     drag=null
+     if(moved){
+       const max=innerWidth-el.offsetWidth
+       const left=el.offsetLeft<24?8:el.offsetLeft>max-24?max-8:el.offsetLeft
+       s.side=left>max/2?'right':'left'
+       if(handle===bar){
+         s.left=left;s.top=el.offsetTop
+         s.x=null;s.y=s.top+el.offsetHeight*.4
+         show(true)
+       }else{
+         s.x=left;s.y=el.offsetTop
+         s.left=null;s.top=null
+         layoutSheets()
+       }
+     }else if(handle===bar&&!s.pinned)show(true)
+     if(!wrapper.matches(':hover'))leave()
+   }
  }
  async function fill(){
    body.textContent='正在载入…'
