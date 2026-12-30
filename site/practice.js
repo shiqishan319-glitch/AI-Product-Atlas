@@ -90,7 +90,7 @@ function session(list,review,lesson=false){
  function step(i){
    const q=list[i],title=(lesson?'随堂练习':review?'到期复习':'模拟面试')+'　'+(i+1)+' / '+list.length
    const box=examPage(title,'<h3>'+safe(q.title)+'</h3>'+q.problem+
-     '<textarea rows="5" aria-label="本轮回答" placeholder="可以写下来，也可以口述…"></textarea><div class="exam-foot"><time></time><button class="action">查看解答</button></div><div class="feedback"></div>')
+     '<textarea rows="5" aria-label="本轮回答" placeholder="可以写下来，也可以口述…"></textarea><div class="exam-foot"><time></time><button class="action">'+(lesson?'查看提示':'查看解答')+'</button></div><div class="feedback"></div>')
    const deadline=Date.now()+(q.seconds??120)*1000
    function tick(){
      const left=Math.max(0,Math.ceil((deadline-Date.now())/1000))
@@ -100,6 +100,13 @@ function session(list,review,lesson=false){
    if(!review&&!lesson){tick();clock=setInterval(tick,250)}
    const field=box.querySelector('textarea')
    box.querySelector('.action').onclick=()=>{
+     if(lesson&&!box.querySelector('.feedback').children.length){
+       const hint=document.createElement('p')
+       hint.textContent=briefAnswer(q)
+       box.querySelector('.feedback').append(hint)
+       box.querySelector('.action').textContent='查看完整答案'
+       return
+     }
      clearInterval(clock)
      const old=study.record(q)
      box.querySelector('.exam-foot').remove()

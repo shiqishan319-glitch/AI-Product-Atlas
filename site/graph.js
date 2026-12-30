@@ -71,7 +71,14 @@ const atlasEdges = [
  ['eval','agent','检查任务是否真正完成'],['eval','biz','把任务效果换算成收益'],
  ['biz','org','把需求验证带进企业试点'],['biz','growth','从复用到付费'],['biz','ads','广告怎样衡量投入产出？'],
  ['biz','interview','如何讲清产品取舍？'],['growth','ads','估算获客成本和回本周期'],['org','enterprise','谁为交付结果负责？'],
- ['enterprise','error','失败后怎样复盘和修复？']
+ ['enterprise','error','失败后怎样复盘和修复？'],
+ ['rag','prompt','检索到的资料怎样放进上下文？'],['rag','search','检索结果怎样变成可核查的答案？'],
+ ['rag','eval','分别判断资料找得准不准、答案用得对不对'],['rag','train','缺的是资料，还是稳定执行的能力？'],
+ ['coding','harness','怎样让代码修改经得起重复验证？'],['multi','hardware','摄像头和麦克风如何补充上下文？'],
+ ['research','llm','推理模型把计算花在哪里？'],['memory','harness','长任务怎样保留必要状态？'],
+ ['org','growth','怎样计算真实的交付成本？'],['edu','mind','什么时候给提示才能促进独立思考？'],
+ ['create','co','如何让创作者保留修改权？'],['ads','eval','推荐是否真的带来了增量？'],
+ ['interview','error','怎样用具体失败讲清迭代判断？'],['robot','game','怎样在模拟环境中验证行动？']
 ]
 
 // Section numbers are the printed course numbers, independent of sidebar order.
@@ -190,7 +197,7 @@ function buildAtlas(){
    const book=books.find(b=>b.key===key||b.key.startsWith(key+'-'))
    return [id,{id,name,x,y,group,book,color:atlasGroups[group],hub:id===group,links:[]}]
  }))
- // Keep cross-references in the reading panel; the drawing has one parent per node.
+ // The overview stays a tree. A selected point is the centre of its own network.
  for(const [from,to,why] of atlasEdges){
    const a=nodes.get(from),b=nodes.get(to)
    a.links.push({node:b,why});b.links.push({node:a,why})
@@ -203,16 +210,53 @@ function buildAtlas(){
    edges.push({a,b,kind:b.hub?'stem':'branch'})
  }
  plane.innerHTML='<svg aria-hidden="true" class="wires"></svg>'
- const lines=d3.select('.wires').selectAll('path').data(edges).join('path')
-   .attr('class',e=>e.kind).attr('stroke',e=>e.b.color)
+ let lines=d3.select('.wires').selectAll('path'),drawn=edges
+ const wideButton=document.createElement('button')
+ wideButton.id='wide-map';wideButton.textContent='超广角'
+ $('#zoom').append(wideButton)
  const layer=d3.select(view),buttons=$$('#zoom button')
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
- let current
+ let current,wide=false
+ function wideLayout(w,h){
+   // Each domain gets one branch and a column of chapter links.
+   const groups=[...nodes.values()].filter(n=>n.hub&&n.id!=='root')
+   const portrait=w<h
+   const cols=portrait?2:3
+   const rows=groups.length/cols
+   const cw=480,ch=410
+   const sx=Math.min((w-22)/(cols*cw),1.2),sy=Math.min((h-32)/(rows*ch+110),1.22)
+   const scale=Math.min(sx,sy*1.42)
+   const originX=w/2-cols*cw*sx/2,originY=h/2-(rows*ch+110)*sy/2+110*sy
+   function place(n,x,y){
+     n.cx=originX+x*sx;n.cy=originY+y*sy
+     n.el.hidden=false
+     n.el.classList.remove('main-node','satellite')
+     n.el.classList.toggle('hub',n.hub)
+     n.el.classList.toggle('origin',n.id==='root')
+     n.el.style.left=n.cx+'px';n.el.style.top=n.cy+'px'
+     n.branch.hidden=false
+     n.branch.classList.remove('left-side')
+     n.branch.style.cssText='--branch:'+n.color+';left:'+(n.cx+(n.hub?195:172)*sx)+'px;top:'+n.cy+'px;transform:translateY(-50%) scale('+scale+')'
+   }
+   plane.style.setProperty('--fit',scale)
+   place(nodes.get('root'),cols*cw/2-152,-52)
+   groups.forEach((hub,i)=>{
+     const x=i%cols*cw,y=Math.floor(i/cols)*ch
+     place(hub,x+55,y+44)
+     const children=[...nodes.values()].filter(n=>n.parent===hub)
+     children.forEach((n,j)=>place(n,x+78,y+111+j*55))
+   })
+   lines.style('display',null).attr('d',({a,b})=>{
+     const x=a.id==='root'?b.cx-44*sx:a.cx-10*sx
+     if(a.id==='root')return 'M'+a.cx+','+a.cy+' V'+originY+' H'+x+' V'+b.cy+' H'+b.cx
+     return 'M'+a.cx+','+a.cy+' H'+x+' V'+b.cy+' H'+b.cx
+   })
+ }
  const camera=d3.zoom().clickDistance(5).scaleExtent([.65,3])
    .on('zoom',({transform:t})=>{
      plane.style.transform='translate('+t.x+'px,'+t.y+'px) scale('+t.k+')'
      buttons[1].textContent=Math.round(t.k*100)+'%'
-     buttons[0].disabled=t.k<=.65;buttons[2].disabled=t.k>=3
+     buttons[0].disabled=t.k<=.65;buttons[2].disabled=t.k>=camera.scaleExtent()[1]
    })
  layer.call(camera).on('dblclick.zoom',null)
  function layout(){
@@ -224,11 +268,27 @@ function buildAtlas(){
    const showLeaves=local&&!matchMedia('(hover: none)').matches
    // Fit both levels into the overview. Rotate the tree on tall screens, not the labels.
    const portrait=!local&&h>w*1.22
-   const focus=current?(current.hub?current:current.parent):nodes.get('root')
-   const visible=local?[focus,...edges.filter(e=>e.a===focus||e.b===focus).map(e=>e.a===focus?e.b:e.a)]:[...nodes.values()]
+   const focus=current||nodes.get('root')
+   const visible=local?[focus,...focus.links.map(l=>l.node)]:[...nodes.values()]
+   drawn=local?focus.links.map(({node})=>({a:focus,b:node,kind:'branch'})):edges
+   lines=d3.select('.wires').selectAll('path').data(drawn).join('path')
+     .attr('class',e=>e.kind).attr('stroke',e=>e.b.color)
+   const broad=wide&&!local
+   wideButton.hidden=local||/^#(path|mastery)/.test(location.hash)
+   wideButton.setAttribute('aria-pressed',broad)
+   wideButton.textContent=broad?'标准视图':'超广角'
+   view.classList.toggle('wide',broad)
+   camera.scaleExtent([.65,broad?7:3])
    $('#overview').hidden=!current
    view.classList.toggle('local',local)
    layer.interrupt().call(camera.transform,d3.zoomIdentity)
+   if(broad){
+     wideLayout(w,h)
+     prevSize=w+':'+h
+     highlight(null)
+     return
+   }
+   for(const n of nodes.values())n.branch.style.removeProperty('transform')
    const across=portrait?h:w,depth=portrait?w:h
    const base=Math.min(across/1200,depth/680,1.45)
    const fit=local?1:Math.min(1,base*1.29)
@@ -237,6 +297,7 @@ function buildAtlas(){
    const vertical=d3.linkVertical().x(p=>p.cx).y(p=>p.cy)
    const radiusX=Math.min(w*.39,w/2-(innerWidth<781?54:76),420), radiusY=Math.min(h/2-(w<370?57:innerWidth<781?43:56),275)
    const ring=visible.slice(1)
+   if(local&&w<540&&ring.length>6)ring.splice(6).forEach(n=>visible.splice(visible.indexOf(n),1))
    // On very small phones extra links remain available in the detail sheet.
    const tight=w<370&&current
 
@@ -278,6 +339,7 @@ function buildAtlas(){
    const bends={tech:.19,design:.16,use:-.24}
    lines.style('display',e=>(e.a.el.hidden||e.b.el.hidden||local&&e.a!==focus&&e.b!==focus)?'none':null)
    lines.attr('d',({a,b})=>{
+     if(a.el.hidden||b.el.hidden)return null
      const line={source:a,target:b}
      if(manuscript&&!local){
        const dx=b.cx-a.cx,dy=b.cy-a.cy
@@ -292,9 +354,9 @@ function buildAtlas(){
    highlight(current)
  }
  function highlight(node){
-   const onBranch=e=>e.a===node||e.b===node||e.b===node?.parent
+   const onBranch=e=>e.a===node||e.b===node||!current&&e.b===node?.parent
    const near=new Set([node])
-   if(node)for(const edge of edges.filter(onBranch)){
+   if(node)for(const edge of drawn.filter(onBranch)){
      near.add(edge.a);near.add(edge.b)
    }
    for(const n of nodes.values()){
@@ -385,7 +447,7 @@ function buildAtlas(){
    if(preview===n)return
    preview?.branch.classList.remove('expanded')
    preview=n
-   if(!n.branch.hidden){
+   if(!n.branch.hidden&&!view.classList.contains('wide')){
      placeBranch(n)
      n.branch.classList.add('expanded')
    }
@@ -414,7 +476,7 @@ function buildAtlas(){
  // Preview nearby nodes while crossing the gaps. Only actual buttons accept clicks.
  const byButton=new Map()
  view.onpointermove=e=>{
-   if(current||e.buttons||e.pointerType!=='mouse')return
+   if(current||wide||e.buttons||e.pointerType!=='mouse')return
    const direct=byButton.get(e.target.closest('.vertex'))
    if(direct)return reveal(direct)
    const zoom=d3.zoomTransform(view)
@@ -436,12 +498,11 @@ function buildAtlas(){
    current=n
    const mode=/^#(path\/[0-4]|mastery)$/.test(location.hash)?location.hash:null
    const returnTo=mode||history.state?.returnTo
-   const hash=n?'#home/'+n.id:(returnTo||'#home')
+   const hash=n?'#home/'+n.id:(wide?'#wide':returnTo||'#home')
    if(location.hash!==hash)history.replaceState(n&&returnTo?{returnTo}:null,'',hash)
    panel.hidden=!n
    applyMapMode()
    layout()
-   // Change the arrangement in one frame. Sibling selections keep their positions.
    if(!reducedMotion.matches){
      if(prev?.group!==n?.group)plane.animate([{opacity:.55},{opacity:1}],{duration:140,easing:'ease-out'})
      if(n&&!prev)panel.animate([{opacity:.65},{opacity:1}],{duration:110,easing:'ease-out'})
@@ -479,14 +540,24 @@ function buildAtlas(){
    const btn=n.el=document.createElement('button')
    btn.dataset.node=n.id
    btn.addEventListener('spotlight',()=>{
-     const k=1.28
-     const t=d3.zoomIdentity.translate(view.clientWidth/2-k*n.cx,view.clientHeight/2-k*n.cy).scale(k)
-     layer.interrupt()
-     const move=reducedMotion.matches?layer:layer.transition().duration(420).ease(d3.easeCubicInOut)
-     move.call(camera.transform,t)
-     reveal(n)
-     $('#map-top p').textContent=n.name+' · 点击节点查看章节'
-     $('#overview').hidden=false
+     const token=location.hash.split('/')[2]
+     const rect=btn.getBoundingClientRect()
+     select(n)
+     const end=btn.getBoundingClientRect()
+     if(!reducedMotion.matches){
+       plane.animate([{translate:(rect.x-end.x)+'px '+(rect.y-end.y)+'px',opacity:.4},{translate:'0 0',opacity:1}],{duration:350,easing:'ease-out'})
+     }
+     const term=lexicon.find(t=>t[5]===n.id&&encodeURIComponent(t[0])===token)
+     const leaf=[...n.branch.querySelectorAll('a')].find(a=>encodeURIComponent(a.textContent)===token)
+     if(term||leaf){
+       const a=leaf?leaf.cloneNode(true):document.createElement('a')
+       a.className='search-land'
+       if(term){
+         a.href=termHref(term[4])
+         a.textContent=term[0]+' · '+term[1]+'　'+term[2]
+       }
+       panel.querySelector('.panel-head').after(a)
+     }
    })
    btn.className='vertex'+(n.hub?' hub':'')+(n.id==='root'?' origin':'')
    btn.style.cssText='--node:'+n.color+';left:'+n.x+'px;top:'+n.y+'px'
@@ -502,11 +573,11 @@ function buildAtlas(){
    branch.insertAdjacentHTML('afterbegin','<svg aria-hidden="true">'+ '<path/>'.repeat(branch.children.length)+'</svg>')
    // Repositioned nodes can enter a stationary pointer after a click.
    byButton.set(btn,n)
-   btn.onpointermove=e=>{if(current&&!e.buttons&&e.pointerType==='mouse')hover(n)}
+   btn.onpointermove=e=>{if((current||wide)&&!e.buttons&&e.pointerType==='mouse')hover(n)}
    btn.onpointerdown=cancelHover
-   btn.onpointerleave=()=>{if(current)leave(n)}
+   btn.onpointerleave=()=>{if(current||wide)leave(n)}
    btn.onfocus=()=>{if(btn.matches(':focus-visible')){
-     layer.call(camera.transform,d3.zoomIdentity)
+     if(!wide)layer.call(camera.transform,d3.zoomIdentity)
      reveal(n)
    }}
    btn.onblur=()=>leave(n)
@@ -537,6 +608,7 @@ function buildAtlas(){
  buttons[0].onclick=()=>zoomBy(1/1.22)
  buttons[1].onclick=()=>layout()
  buttons[2].onclick=()=>zoomBy(1.22)
+ wideButton.onclick=()=>{location.hash=wide?'home':'wide'}
  $('#overview').onclick=()=>select(null)
  view.onclick=e=>{if(!e.defaultPrevented&&current&&!e.target.closest('button,a'))select(null)}
  document.addEventListener('keydown',e=>{
@@ -553,6 +625,7 @@ function buildAtlas(){
    if(size!==prevSize)layout()
  }).observe(view)
  return id=>{
+   wide=location.hash==='#wide'
    if(id&&nodes.has(id))return select(nodes.get(id))
    current=null
    panel.hidden=true

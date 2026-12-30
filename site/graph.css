@@ -73,6 +73,34 @@ header{background:var(--panel)}
 #zoom button:nth-child(2){font-size:14px;width:54px}
 #zoom button:hover{background:var(--shade)}
 #zoom button:disabled{opacity:.4;cursor:default}
+#zoom #wide-map{font-size:14px;min-width:62px;padding:0 8px;border-left:1px solid var(--line);border-radius:0;color:var(--tint)}
+#viewport.wide .vertex{justify-content:center;width:38px;height:38px}
+#viewport.wide .vertex.hub{width:52px;height:52px}
+#viewport.wide #plane .vertex i svg{width:110%;height:110%}
+#viewport.wide #plane .vertex span{left:100%;top:50%;transform:translateY(-50%)}
+#viewport.wide .vertex.hub span{font-size:24px}
+#viewport.wide .vertex.origin span{font-size:28px}
+#viewport.wide .vertex.minor:not(.dim){opacity:1!important}
+#viewport.wide #plane .leaves{
+ visibility:visible;opacity:1;pointer-events:auto;transform-origin:0 50%;display:flex;
+ flex-wrap:wrap;gap:0 10px;width:226px;color:var(--mid);border-left:1px solid var(--branch);padding-left:8px
+}
+#viewport.wide .leaves svg{display:none}
+#viewport.wide .leaves a{font:500 16px/18px var(--display);padding:0}
+#viewport.wide .leaves a:hover{color:var(--tint);text-decoration:underline}
+#viewport.wide .leaves:before{display:none}
+#viewport.wide .vertex.minor i{width:30px;height:30px}
+#viewport.wide .vertex.hub i{width:40px;height:40px}
+#viewport.wide .vertex.origin i{width:59px;height:59px}
+#viewport.wide .wires path{opacity:.55;stroke-width:1}
+#viewport.wide .wires .dim{opacity:.15}
+#viewport.wide .wires .lit{opacity:1}
+#viewport.wide .vertex:has(+.leaves:hover) span{color:var(--tint)}
+#viewport.wide .vertex:not(.hub) span{font-size:17px}
+@media(max-width:480px){
+ #map:has(.wide) #viewport{top:52px;bottom:62px}
+ #map:has(#wide-map:not([hidden])) #plan-invite{flex-direction:column;align-items:start;gap:0;top:0}
+}
 #legend{left:3%;gap:22px;height:41px}
 #legend button{gap:7px;font-weight:500}
 #legend button:before,.related b:before{content:'';display:inline-block;width:9px;height:9px;background:var(--dot);border-radius:50%}
@@ -176,6 +204,7 @@ header{background:var(--panel)}
 .section-link small{color:var(--tint);font-size:14px;align-self:flex-start;flex:none}
 .section-link,.resume,.topic-link{border-bottom:1px solid var(--line)}
 #inspector a:hover,#topic-index a:hover{color:var(--tint)}
+.search-land{display:block;font-size:15px;line-height:1.7;color:var(--tint);padding:8px 0;text-decoration:underline;text-underline-offset:4px}
 #inspector .challenge{flex-direction:row;justify-content:space-between;align-items:center;font-weight:600;color:var(--tint);font-size:15px}
 #inspector .challenge span{color:inherit}
 #inspector .challenge:hover{text-decoration:underline}

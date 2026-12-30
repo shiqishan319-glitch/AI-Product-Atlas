@@ -138,7 +138,7 @@ async function conceptDetail(word){
  const [key,name,meaning,example,dest,node,related]=term
  const questions=conceptCases(term)
  const guide=showGuide(key+' · '+name,'<div class="definition"><button class="all-concepts">全部概念</button><p>'+meaning+'</p><p>例如：'+example+'</p>'+
-   '<div><a href="'+termHref(dest)+'">阅读原文</a><a href="#practice/concept/'+encodeURIComponent(key)+'">相关自测 · '+questions.length+' 题</a><a href="#focus/'+node+'">图谱定位</a></div>'+
+   '<div><a href="'+termHref(dest)+'">阅读原文</a><a href="#practice/concept/'+encodeURIComponent(key)+'">相关自测 · '+questions.length+' 题</a><a href="#focus/'+node+'/'+encodeURIComponent(key)+'">图谱定位</a></div>'+
    related.split(' ').map(k=>'<button data-concept="'+k+'">'+k+'</button>').join('')+
    '<h3>哪些地方也讲到了它？</h3><div class="mentions">正在查找…</div></div>')
  guide.querySelector('.all-concepts').onclick=conceptIndex

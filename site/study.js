@@ -238,7 +238,7 @@ async function createStudy(){
    const div=document.createElement('div')
    div.className='answer-pad'
    div.innerHTML='<textarea rows="2" aria-label="我的回答" placeholder="先写下你的回答…"></textarea><div><button data-flag="star">☆ 收藏</button><button data-flag="review">待复习</button><button data-flag="done">已掌握</button><small role="status"></small></div>'
-   el.querySelector('.solution details').before(div)
+   el.querySelector('.solution .show-answer').before(div)
    const field=div.querySelector('textarea'),status=div.querySelector('small')
    const actions=document.createElement('div')
    actions.className='question-actions'
@@ -430,6 +430,7 @@ async function createStudy(){
      return
    }finally{buttons.forEach(b=>b.disabled=false)}
    editor.close()
+   syncNoteSheets()
    if(active?.key===item.book){paintInk(active);notesInMargin(active);alignNotes()}
    else if(tab==='notes'&&!$('#home').hidden)notebook()
    notify(remove?'已删除':item.text?'笔记已保存':'已划线')
@@ -441,12 +442,13 @@ async function createStudy(){
    const i=[...menu.children].indexOf(e.target)
    if(i<0||!selection)return
    const item=selection
-   if(i===3){
+   if(i===3||i===5){
      const sel=getSelection()
      const node=sel.rangeCount?sel.getRangeAt(0).startContainer:null
      const part=(node?.nodeType===1?node:node?.parentElement)?.closest('p[id],li[id],h2[id],h3[id],h4[id],tr[id],pre[id]')
      const id=part?.id||''
-     shareLink(read(active)+(id?'/'+id.replace(/^s(?=\d)/,''):''))
+     if(i===5)pinQuote(active,sel.toString().trim()||item.quote,id.replace(/^s(?=\d)/,''))
+     else shareLink(read(active)+(id?'/'+id.replace(/^s(?=\d)/,''):''))
    }else if(i===4){
      makeCard(active.title,item.quote,'阅读摘录')
    }else if(i===2){
@@ -587,6 +589,10 @@ async function createStudy(){
        row.innerHTML='<a href="'+read(b)+'/'+n.id+'"><blockquote>'+safe(n.quote)+'</blockquote>'+(n.text?'<p>'+safe(n.text)+'</p>':'')+'</a><button>编辑</button><button>卡片</button>'
        row.lastElementChild.onclick=()=>makeCard(b.title,n.quote,'阅读摘录')
        row.querySelector('button').onclick=()=>edit(n)
+       const pin=document.createElement('button')
+       pin.textContent='浮窗'
+       pin.onclick=()=>pinNote(n)
+       row.querySelector('button').before(pin)
        section.append(row)
      }
      root.append(section)
